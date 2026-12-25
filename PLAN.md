@@ -37,7 +37,7 @@ The board has three layers. Each one only points at the layer before it, so noth
 
 - Every press starts a new copy of the sound, up to 5 at once. The oldest stops to make room for another.
 - Stop all, or Esc, silences everything.
-- A setting switches to one at a time, where each press replaces whatever is playing. It is remembered in the browser.
+- In Settings, change the limit or switch to one at a time, where each press replaces whatever is playing. Settings are remembered in the browser.
 - A limiter keeps stacked sounds from distorting.
 
 ## 6. Fewer steps to record

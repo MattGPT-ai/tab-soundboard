@@ -12,6 +12,7 @@
     <a href="#board">Board</a>
     <a href="#sounds">Sounds</a>
     <a href="#recordings">Recordings</a>
+    <a href="#settings">Settings</a>
   </nav>
   <button id="stop-all" title="Esc" disabled>Stop all</button>
   <button id="import">Import audio</button>
@@ -27,10 +28,6 @@
       <label>Profile <select id="profile"></select></label>
       <button id="new-profile">New profile</button>
       <button id="edit-board" aria-pressed="false">Edit</button>
-      <label class="spacer">Pressing a sound <select id="press-mode">
-        <option value="overlap">adds it to the mix</option>
-        <option value="single">plays only that one</option>
-      </select></label>
       <span id="profile-tools" class="row" hidden>
         <button id="rename-profile">Rename profile</button>
         <button id="delete-profile">Delete profile</button>
@@ -45,6 +42,23 @@
 
   <section id="view-sounds" hidden><ul id="sound-list" class="list"></ul></section>
   <section id="view-recordings" hidden><ul id="recording-list" class="list"></ul></section>
+
+  <section id="view-settings" hidden>
+    <div class="setting">
+      <label for="press-mode">Pressing a sound</label>
+      <select id="press-mode">
+        <option value="overlap">Adds it to the mix</option>
+        <option value="single">Plays only that one</option>
+      </select>
+      <p class="muted">When only one plays, each press replaces the last sound, and pressing the same one starts it over.</p>
+    </div>
+    <div class="setting" id="max-voices-setting">
+      <label for="max-voices">Sounds at once</label>
+      <input id="max-voices" type="number" min="2" max="20" step="1">
+      <p class="muted">From 2 to 20. One more than this stops the oldest.</p>
+    </div>
+    <p class="muted">Settings are remembered in this browser.</p>
+  </section>
 
   <section id="view-snip" hidden>
     <div class="row bar"><h1 id="snip-title"></h1><span id="snip-time" class="muted"></span>

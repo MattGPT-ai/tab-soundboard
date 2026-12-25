@@ -20,6 +20,23 @@ const EXTRA = 5; // seconds kept on each side of a sound, so it can be re-trimme
 const isEditable = (sound) => typeof sound.clipEnd === 'number';
 const lengthOf = (s) => (isEditable(s) ? s.clipEnd - s.clipStart : s.end === null ? null : s.end - s.start);
 
+// ---- Settings, remembered in this browser ----
+const settings = { pressMode: localStorage.getItem('press-mode') ?? 'overlap', maxVoices: 5 }; // press-mode: an older key
+try { Object.assign(settings, JSON.parse(localStorage.getItem('settings'))); } catch { /* keep the defaults */ }
+function applySettings() {
+  $('press-mode').value = settings.pressMode;
+  $('max-voices').value = settings.maxVoices;
+  $('max-voices-setting').hidden = settings.pressMode === 'single';
+}
+function setSetting(name, value) {
+  settings[name] = value;
+  localStorage.setItem('settings', JSON.stringify(settings));
+  applySettings();
+}
+$('press-mode').onchange = () => setSetting('pressMode', $('press-mode').value);
+$('max-voices').onchange = () => setSetting('maxVoices', Math.round(clamp(+$('max-voices').value || 5, 2, 20)));
+applySettings();
+
 async function api(method, path, body) {
   const res = await fetch('/api/' + path, { method, body: body === undefined || body instanceof Blob ? body : JSON.stringify(body) });
   const data = await res.json();
@@ -57,7 +74,6 @@ async function change(what, action) {
 }
 
 // ---- Playing sounds: several at once, including the same one repeatedly ----
-const MAX_VOICES = 5; // one more than this stops the oldest
 const MAX_CACHED = 40;
 let voices = []; // oldest first: { id, node }, where node is null until the audio is ready
 const cache = new Map(); // decoded sounds, so repeat presses start instantly
@@ -93,10 +109,10 @@ const stopSounds = (id) => voices.filter((v) => !id || v.id === id).forEach(endV
 
 async function playSound(sound) {
   if (ed) { stopSnip(); draw(); }
-  if ($('press-mode').value === 'single') stopSounds(); // so the same sound starts over
+  if (settings.pressMode === 'single') stopSounds(); // so the same sound starts over
   const voice = { id: sound.id, node: null };
   voices.push(voice);
-  if (voices.length > MAX_VOICES) endVoice(voices[0]);
+  if (voices.length > settings.maxVoices) endVoice(voices[0]);
   markPlaying();
   try {
     const ac = audioCtx(), [buffer] = await Promise.all([decoded(sound), ac.resume()]);
@@ -252,7 +268,7 @@ function render() {
   markPlaying();
 }
 
-// ---- Views: #board, #sounds, #recordings, #snip/<recording id>, #edit/<sound id> ----
+// ---- Views: #board, #sounds, #recordings, #settings, #snip/<recording id>, #edit/<sound id> ----
 let handoff = null; // what to open next: { id, buffer, select, message }
 let notice = ''; // what to say after moving to another view
 let cameFrom = 'sounds'; // where to go back to after editing a sound
@@ -433,8 +449,6 @@ addEventListener('beforeunload', (e) => { if (recorder || unsaved) e.preventDefa
 
 // ---- Controls ----
 $('profile').onchange = () => { editing = false; showProfile($('profile').value); };
-if (localStorage.getItem('press-mode') === 'single') $('press-mode').value = 'single';
-$('press-mode').onchange = () => localStorage.setItem('press-mode', $('press-mode').value);
 $('stop-all').onclick = () => stopSounds();
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('delete-dialog').open) stopSounds(); });
 $('edit-board').onclick = () => { editing = !editing; renderBoard(); markPlaying(); };

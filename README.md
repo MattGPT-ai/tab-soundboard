@@ -33,7 +33,7 @@ Then open <http://localhost:4444> in Chrome. Set `PORT` to use another port, or 
 3. Let it play, then come back and click **Stop recording**. The recording is saved and opens for snipping.
 4. Select a part, name it, and click **Save sound**. Repeat for as many as you want.
 5. To capture more from that tab, click **Record same tab**. It starts right away, without choosing the tab again.
-6. Go to **Board** and click sounds to play them. Up to 5 can overlap, including the same one pressed repeatedly. **Stop all** or `Esc` silences everything. If you'd rather hear one at a time, set **Pressing a sound** to *plays only that one*: each press cuts off the last sound, and pressing the same one starts it over.
+6. Go to **Board** and click sounds to play them. Up to 5 can overlap, including the same one pressed repeatedly. **Stop all** or `Esc` silences everything. In **Settings** you can change that limit, or have each press replace the last sound instead.
 
 Keys while snipping: `Space` play or pause, `P` play the selection, `I` set the start, `O` set the end.
 
