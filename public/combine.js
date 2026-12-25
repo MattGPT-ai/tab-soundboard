@@ -67,12 +67,24 @@ function packSources(pieces, extra) {
 
 // ---- The view ----
 let draft = null; // { id, label, isNew, pieces, current, undo }, kept until saved or cancelled
+let busy = false; // saving, or loading a sound to add
 const isUnsaved = () => Boolean(draft?.undo.length);
 const rateOf = () => audioCtx().sampleRate;
 function toBuffer(channels) {
   const buffer = audioCtx().createBuffer(channels.length, channels[0].length, rateOf());
   channels.forEach((data, c) => buffer.copyToChannel(data, c));
   return buffer;
+}
+
+// Nothing can be changed meanwhile, so no change is left out of a save.
+async function whileLocked(action) {
+  const parts = document.querySelectorAll('[data-for=combine]');
+  busy = true;
+  parts.forEach((part) => { part.inert = true; });
+  try { return await action(); } finally {
+    busy = false;
+    parts.forEach((part) => { part.inert = false; });
+  }
 }
 
 // A sound as pieces: one for a plain sound, or all of a combined one's
@@ -85,7 +97,7 @@ async function piecesOf(sound) {
   return sound.pieces.map((p) => ({ source: sources[p.source], start: at(p.start), end: at(p.end) }));
 }
 async function openCombine(sound, turn) {
-  if (draft?.id !== sound.id) {
+  if (draft?.id !== sound.id || !(isUnsaved() || busy)) { // without changes, start from how the sound is now
     const pieces = await piecesOf(sound);
     if (turn !== routeCount) return false; // you moved on while it loaded
     draft = { id: sound.id, label: sound.label, isNew: !sound.pieces, pieces, current: -1, undo: [] };
@@ -133,9 +145,13 @@ async function addSound(sound) {
   const adding = draft;
   say('Loading sound…');
   try {
-    const added = await piecesOf(sound);
-    if (draft !== adding || !ed?.combining) return; // you moved on while it loaded
-    changePieces([...draft.pieces, ...added], draft.pieces.length);
+    const added = await whileLocked(() => piecesOf(sound));
+    if (draft !== adding) return;
+    const pieces = [...draft.pieces, ...added], current = draft.pieces.length;
+    if (ed?.combining) return changePieces(pieces, current);
+    draft.undo.push({ pieces: draft.pieces, current: draft.current }); // you moved on: it's there when you come back
+    draft.pieces = pieces;
+    render();
   } catch (err) { say(`Couldn't add that sound: ${err.message}`); }
 }
 function fillAddable() {
@@ -182,9 +198,7 @@ async function saveCombined() {
   const recipe = { sources: inSeconds(packed.sources), pieces: inSeconds(packed.pieces), editableBytes: editable.size };
   const body = new Blob([JSON.stringify(recipe) + '\n', editable, finished]);
   const query = new URLSearchParams({ label, profileId: $('combine-profile').value });
-  $('combine-save').disabled = true;
-  const saved = await change('save the sound', () => (saving.isNew ? api('POST', 'combined?' + query, body) : api('PUT', `combined/${saving.id}?${query}`, body)));
-  $('combine-save').disabled = false;
+  const saved = await whileLocked(() => change('save the sound', () => (saving.isNew ? api('POST', 'combined?' + query, body) : api('PUT', `combined/${saving.id}?${query}`, body))));
   if (!saved || draft !== saving) return;
   draft = null;
   if (ed?.combining) leaveEditor(cameFrom, `Saved "${saved.label}".`);
@@ -211,7 +225,7 @@ function initCombine() {
   $('combine-form').onsubmit = (e) => { e.preventDefault(); saveCombined(); };
   $('combine-cancel').onclick = cancelCombine;
   addEventListener('keydown', (e) => {
-    if (!ed?.combining || e.target.closest('input, select') || e.altKey || e.shiftKey) return;
+    if (!ed?.combining || busy || e.target.closest('input, select') || e.altKey || e.shiftKey) return;
     const undo = (e.metaKey || e.ctrlKey) && e.key === 'z', split = !e.metaKey && !e.ctrlKey && !e.repeat && e.key.toLowerCase() === 'x';
     if (!undo && !split) return;
     e.preventDefault();

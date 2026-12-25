@@ -64,7 +64,8 @@ function closeSnip() {
 }
 
 function setRange(start, end) {
-  const total = ed.buffer.duration, min = Math.min(MIN_CLIP, total);
+  // Pieces can be shorter than a snip, and selecting one mustn't take in its neighbour.
+  const total = ed.buffer.duration, min = Math.min(ed.combining ? 1 / ed.buffer.sampleRate : MIN_CLIP, total);
   ed.start = clamp(start || 0, 0, total - min);
   ed.end = clamp(end || 0, ed.start + min, total);
   $('start').value = ed.start.toFixed(2);
