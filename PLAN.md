@@ -72,4 +72,7 @@ Sounds saved by the first version (`sounds/sounds.json`) are copied into `data/`
 - Drop markers while recording, to find moments in a long capture
 - Keyboard shortcuts for sounds
 - Even out volume between sounds
-- Export and import a profile
+- Export and import, as the first step towards sharing:
+  - the settings, the full library with its sounds, or just chosen boards with their sounds
+  - the config is a plain JSON file that a person or an agent can easily edit
+- The Waveforms look
