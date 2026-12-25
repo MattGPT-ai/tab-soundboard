@@ -14,6 +14,7 @@ The board has three layers. Each one only points at the layer before it, so noth
 - The snipping view has a waveform with zoom and pan, a playhead, and "set start" / "set end" at the playhead, so you can snip by ear.
 - Start and end can also be typed, or stepped by 0.05 s.
 - Clear puts the selection, playhead, zoom and name back to how they were when the recording opened. Saved sounds stay.
+- Playback can be slowed to ½, ¼ or ⅛ to find exact points by ear. It lowers the pitch too: keeping the pitch would blur the very starts and ends you are listening for. Saved sounds are always normal speed.
 - The start always stays before the end: a dragged edge stops at the other one. A sound is always one continuous piece of a recording.
 
 ## 2. Many sounds from one recording

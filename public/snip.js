@@ -32,6 +32,7 @@ function openSnip(item, buffer, select) {
 // Back to how the editor looks when it opens.
 function resetSnip(select) {
   stopSnip();
+  $('speed').value = 1;
   const { buffer, peaks } = ed, total = buffer.duration;
   const toTime = (p) => (p * PEAK_SIZE) / buffer.sampleRate;
   const first = peaks.findIndex((v) => v > 0.01), last = peaks.findLastIndex((v) => v > 0.01);
@@ -63,7 +64,7 @@ function headTime() {
   if (!source) return ed.head;
   // outputLatency: line the playhead up with what is being heard, not what is queued
   const played = audioCtx().currentTime - source.startedAt - (audioCtx().outputLatency || 0);
-  return clamp(source.offset + Math.max(0, played), 0, source.until);
+  return clamp(source.offset + Math.max(0, played) * source.playbackRate.value, 0, source.until);
 }
 function stopSnip() {
   if (!source) return;
@@ -82,8 +83,9 @@ async function playSnip(from, until, button, activeText) {
   if (ed !== editor || source) return;
   const node = ac.createBufferSource();
   node.buffer = ed.buffer;
+  node.playbackRate.value = +$('speed').value; // slower is also lower, like tape, which keeps sharp starts sharp
   node.connect(ac.destination);
-  Object.assign(node, { offset: from, until, startedAt: ac.currentTime });
+  Object.assign(node, { offset: from, until, startedAt: ac.currentTime, button, activeText });
   node.onended = () => { stopSnip(); ed.head = until; draw(); };
   node.start(0, from, until - from);
   source = node;
@@ -125,6 +127,20 @@ function moveEnd(t) {
 }
 const markStart = () => moveStart(headTime());
 const markEnd = () => moveEnd(headTime());
+
+// Takes effect right away: carries on from the same place if something is playing.
+function changeSpeed() {
+  if (!source) return;
+  const { until, button, activeText } = source;
+  stopSnip();
+  if (ed.head < until) playSnip(ed.head, until, button, activeText);
+  else draw();
+}
+function nextSpeed() {
+  const speed = $('speed');
+  speed.selectedIndex = (speed.selectedIndex + 1) % speed.options.length;
+  changeSpeed();
+}
 
 // ---- Zoom and pan ----
 function setView(from, to) {
@@ -243,6 +259,7 @@ function initSnip() {
 
   $('play').onclick = togglePlay;
   $('play-selection').onclick = playSelection;
+  $('speed').onchange = () => { $('speed').blur(); changeSpeed(); }; // blur so the shortcuts keep working
   $('set-start').onclick = markStart;
   $('set-end').onclick = markEnd;
   $('zoom-in').onclick = () => zoom(0.5);
@@ -258,7 +275,7 @@ function initSnip() {
   addEventListener('keydown', (e) => {
     if (!ed || $('view-snip').hidden || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
     if (e.target.closest('input, select') || (e.key === ' ' && e.target.closest('button, a'))) return;
-    const action = { ' ': togglePlay, p: playSelection, i: markStart, o: markEnd }[e.key.toLowerCase()];
+    const action = { ' ': togglePlay, p: playSelection, i: markStart, o: markEnd, s: nextSpeed }[e.key.toLowerCase()];
     if (!action) return;
     e.preventDefault();
     action();

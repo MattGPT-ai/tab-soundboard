@@ -99,6 +99,9 @@
       <button id="play-selection">Play selection</button>
       <button id="set-start">Set start</button>
       <button id="set-end">Set end</button>
+      <label>Speed <select id="speed">
+        <option value="1">Normal</option><option value="0.5">½</option><option value="0.25">¼</option><option value="0.125">⅛</option>
+      </select></label>
       <span class="spacer"></span>
       <button id="zoom-out" aria-label="Zoom out">−</button>
       <button id="zoom-in" aria-label="Zoom in">+</button>
@@ -122,7 +125,7 @@
       <button id="edit-save" class="primary">Save changes</button>
     </form>
     <p class="muted">Drag on the waveform to select. Drag an edge to adjust it. Click to move the playhead. Scroll to zoom, or sideways to pan.
-      <kbd>Space</kbd> play, <kbd>P</kbd> play selection, <kbd>I</kbd> set start, <kbd>O</kbd> set end.</p>
+      <kbd>Space</kbd> play, <kbd>P</kbd> play selection, <kbd>I</kbd> set start, <kbd>O</kbd> set end, <kbd>S</kbd> change speed. Speed only affects listening here, not the saved sound.</p>
     <div id="snip-sounds">
       <h2>Sounds from this recording</h2>
       <ul id="snip-list" class="list"></ul>
