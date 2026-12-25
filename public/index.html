@@ -10,6 +10,7 @@
 <header>
   <nav>
     <a href="#board">Board</a>
+    <a href="#sounds">Sounds</a>
     <a href="#recordings">Recordings</a>
   </nav>
   <button id="import">Import audio</button>
@@ -20,10 +21,10 @@
 
 <main>
   <section id="view-board" hidden>
-    <div class="row bar"><button id="edit-board" aria-pressed="false">Edit</button></div>
     <div id="grid"></div>
   </section>
 
+  <section id="view-sounds" hidden><ul id="sound-list" class="list"></ul></section>
   <section id="view-recordings" hidden><ul id="recording-list" class="list"></ul></section>
 
   <section id="view-snip" hidden>

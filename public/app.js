@@ -1,7 +1,6 @@
 // Views, playback and recording. The waveform editor is in snip.js.
 const $ = (id) => document.getElementById(id);
 let library = { recordings: [], sounds: [] };
-let editing = false;
 
 function say(text, ...nodes) { $('status').replaceChildren(text, ...nodes); }
 function el(tag, props = {}, ...children) {
@@ -62,13 +61,7 @@ function soundButton(sound, className = '', text = sound.label) {
 
 // ---- Board ----
 function renderBoard() {
-  $('edit-board').textContent = editing ? 'Done' : 'Edit';
-  $('edit-board').setAttribute('aria-pressed', editing);
-  $('grid').replaceChildren(...library.sounds.map((sound) => {
-    const cell = el('div', {}, soundButton(sound, 'pad'));
-    if (editing) cell.append(el('div', { className: 'tools' }, ...soundTools(sound)));
-    return cell;
-  }));
+  $('grid').replaceChildren(...library.sounds.map((sound) => soundButton(sound, 'pad')));
   if (!library.sounds.length) {
     $('grid').append(el('p', { className: 'muted', textContent: 'No sounds yet. Click Record a tab to capture some audio, then snip sounds out of it.' }));
   }
@@ -79,13 +72,6 @@ function rename(kind, item) {
   const label = prompt('New name', item.label);
   if (label?.trim()) change('rename it', () => api('PATCH', `${kind}/${item.id}`, { label }));
 }
-function soundTools(sound) {
-  return [button('Rename', () => rename('sounds', sound)), button('Delete', () => {
-    if (!confirm(`Delete "${sound.label}"?`)) return;
-    if (playingId === sound.id) stopPlayer();
-    change('delete it', () => api('DELETE', 'sounds/' + sound.id));
-  })];
-}
 function soundRow(sound) {
   const recording = library.recordings.find((r) => r.id === sound.recordingId);
   const details = [sound.end !== null && `${(sound.end - sound.start).toFixed(2)} s`, recording && `from ${recording.label}`];
@@ -93,7 +79,11 @@ function soundRow(sound) {
     soundButton(sound, '', 'Play'),
     el('span', { className: 'name' }, sound.label, el('small', { textContent: details.filter(Boolean).join(' · ') })));
   if (recording && sound.end !== null) row.append(button('Show in recording', () => showRecording(recording, sound)));
-  row.append(...soundTools(sound));
+  row.append(button('Rename', () => rename('sounds', sound)), button('Delete', () => {
+    if (!confirm(`Delete "${sound.label}"?`)) return;
+    if (playingId === sound.id) stopPlayer();
+    change('delete it', () => api('DELETE', 'sounds/' + sound.id));
+  }));
   return row;
 }
 function recordingRow(recording) {
@@ -114,6 +104,7 @@ function fillList(id, rows, empty) {
 
 function render() {
   renderBoard();
+  fillList('sound-list', library.sounds.map(soundRow), 'No sounds yet.');
   fillList('recording-list', library.recordings.map(recordingRow).reverse(), 'No recordings yet.');
   if (ed) {
     ed.recording = library.recordings.find((r) => r.id === ed.recording.id) ?? ed.recording;
@@ -124,7 +115,7 @@ function render() {
   markPlaying(playingId);
 }
 
-// ---- Views: #board, #recordings, #snip/<recording id> ----
+// ---- Views: #board, #sounds, #recordings, #snip/<recording id> ----
 let handoff = null; // what to open next: { id, buffer, select, message }
 let routeCount = 0;
 function showRecording(recording, select, extra) {
@@ -240,7 +231,6 @@ $('file').onchange = () => {
 addEventListener('beforeunload', (e) => { if (recorder || unsaved) e.preventDefault(); });
 
 // ---- Controls ----
-$('edit-board').onclick = () => { editing = !editing; renderBoard(); markPlaying(playingId); };
 $('snip-form').onsubmit = async (e) => {
   e.preventDefault();
   const label = $('snip-label').value.trim();
