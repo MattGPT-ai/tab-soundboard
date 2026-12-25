@@ -176,3 +176,23 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
   [data-look=machine] .pad-name { font-size: 18px; }
 }
 @media (prefers-reduced-motion: reduce) { [data-look=machine] .recording { animation: none; } }
+
+/* ---- iPhone app ---- */
+html:not([data-host=phone]) .phone-only { display: none; }
+[data-host=phone] :is(#record, #record-other, #extension-setting, kbd, .desktop-only) { display: none; }
+[data-host=phone] body { min-height: 100dvh; padding: calc(env(safe-area-inset-top) + 8px) 0 calc(env(safe-area-inset-bottom) + 64px); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+[data-host=phone] :is(button, a, select) { touch-action: manipulation; }
+[data-host=phone] :is(input, select) { font-size: 16px; }
+[data-host=phone] header { justify-content: flex-end; padding: 0 16px; }
+[data-host=phone] nav {
+  position: fixed; inset: auto 0 0; z-index: 1; margin: 0; padding: 6px 12px calc(env(safe-area-inset-bottom) + 4px);
+  justify-content: space-around; flex-wrap: nowrap; gap: 0; background: var(--bar, Canvas); border-top: 1px solid var(--line);
+}
+[data-host=phone] nav a { font-size: 15px; padding: 12px 6px; }
+[data-look=blocks] { --bar: #161616; }
+[data-look=machine] { --bar: #c4c8ca; }
+[data-host=phone] #status { margin: 6px 16px; }
+[data-host=phone] main > section { padding-inline: 16px; }
+[data-host=phone][data-look=blocks] #view-board { padding: 0; }
+[data-host=phone][data-look=blocks] :is(#view-board > .bar, #adder, #grid > p) { padding-inline: 16px; }
+[data-host=phone] .list .name { flex-basis: 60%; }
