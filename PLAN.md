@@ -1,0 +1,48 @@
+# Plan
+
+The board has three layers. Each one only points at the layer before it, so nothing is used up when you snip.
+
+| Layer | What it is | Rule |
+|---|---|---|
+| **Recordings** | Full captures of a tab, or imported audio files | Never modified. Snip as many sounds from one as you like, so there is no need to duplicate it |
+| **Sounds** | Finished, labeled clips | Each is its own WAV file. It remembers which recording and time range it came from, but survives if that recording is deleted |
+| **Profiles** | Named, ordered sets of sounds shown as a board | One sound can be in many profiles. Deleting a profile never deletes sounds |
+
+## 1. Record first, snip later
+
+- Stopping a recording saves the whole thing right away, then opens it in the snipping view.
+- The snipping view has a waveform with zoom and pan, a playhead, and "set start" / "set end" at the playhead, so you can snip by ear.
+- Start and end can also be typed, or stepped by 0.05 s.
+
+## 2. Many sounds from one recording
+
+- Saving a sound keeps the recording open, ready for the next snip.
+- Ranges that are already snipped are shaded on the waveform and listed below it.
+- A Recordings view lists every source, separate from the finished sounds.
+
+## 3. Sound library and profiles
+
+- A Sounds view lists every finished sound.
+- The Board view shows one profile at a time. Edit mode picks which sounds are on it and their order.
+- The last profile you used is shown when you come back.
+
+## Storage
+
+Everything lives in `data/`, which is gitignored:
+
+```
+data/
+  library.json     recordings, sounds and profiles
+  recordings/      original audio, untouched
+  sounds/          finished WAV clips
+```
+
+Sounds saved by the first version (`sounds/sounds.json`) are copied into `data/` the first time the new server starts. The originals are left alone.
+
+## Later
+
+- Drop markers while recording, to find moments in a long capture
+- Keyboard shortcuts for sounds
+- Even out volume between sounds
+- Overlapping sounds
+- Export and import a profile

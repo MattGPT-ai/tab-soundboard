@@ -1,0 +1,64 @@
+# Tab Soundboard
+
+Record the audio from a browser tab, snip out the good bits, and play them from a soundboard.
+
+You don't have to hit record at the perfect moment. Let the video play, stop whenever you like, then pick out as many sounds as you want from the one recording.
+
+![Snipping sounds out of a recording](docs/snip.png)
+
+- **Records a Chrome tab directly.** No virtual audio cable or system audio driver, on a Mac included.
+- **Keeps the full recording.** Make many sounds from one capture, and come back for more later.
+- **Snip by ear or by eye.** Zoom into the waveform, drag the edges, or mark start and end while it plays.
+- **Profiles.** Build different boards from one library of sounds.
+- **Stays on your computer.** Everything is saved as ordinary files in `data/`. No account, no uploads.
+- **No dependencies.** Plain HTML, CSS and JavaScript with a small Node server.
+
+## Run it
+
+You need [Node.js](https://nodejs.org) 20 or newer, and Chrome.
+
+```sh
+git clone https://github.com/MattGPT-ai/tab-soundboard.git
+cd tab-soundboard
+node server.js
+```
+
+Then open <http://localhost:4444> in Chrome. Set `PORT` to use another port, or `DATA_DIR` to keep your library somewhere else.
+
+## Use it
+
+1. Open the video in another Chrome tab.
+2. Click **Record a tab**, choose that tab, and leave "Also share tab audio" on.
+3. Let it play, then come back and click **Stop recording**. The recording is saved and opens for snipping.
+4. Select a part, name it, and click **Save sound**. Repeat for as many as you want.
+5. Go to **Board** and click a sound to play it. Click again to stop.
+
+Keys while snipping: `Space` play or pause, `P` play the selection, `I` set the start, `O` set the end.
+
+**Good to know**
+
+- A recording is decoded into memory for snipping, roughly 23 MB per minute, so aim for minutes rather than hours.
+- To back up your library, copy the `data/` folder.
+- Only record audio you have the right to use, and check the terms of the site you record from.
+
+## Similar projects
+
+I looked for something that already did this. These come closest, going by their READMEs in December 2026:
+
+| Project | Good for | How it differs |
+|---|---|---|
+| [Blipdeck](https://github.com/azammarchi/blipdeck) | A polished local web soundboard with key bindings, overlapping sounds and export | Records from the microphone rather than a tab |
+| [RecordPad](https://github.com/mlgbalbesik/recordpad) | Recording PC audio and playing it into voice chat, with a replay buffer | Windows only |
+| [Soundpad Quick Cut](https://github.com/nggezi/soundpad-quick-cut) | Cutting many clips out of one video file | Exports to Soundpad instead of being a board, and doesn't mention recording |
+| [Tab Audio Recorder](https://github.com/diogomartino/tab-audio-recorder) | A Chrome extension for recording a tab and editing the result | An editor, not a soundboard |
+| [LeadStinger](https://github.com/weckere/leadstinger) | Live shows on macOS and Linux, with sets, cue lists and Stream Deck control | Records from an audio input such as a microphone, rather than a tab |
+| [sb-builder](https://github.com/andrefs/node-sb-builder) | Generating a soundboard web page from YouTube videos on the command line | Downloads videos, and trims in an external editor |
+| [Soundux](https://github.com/Soundux/Soundux) | A popular soundboard for playing into other apps | For Linux and Windows |
+
+## Develop
+
+Run `npm test` for the server tests. [PLAN.md](PLAN.md) covers the design and what might come next.
+
+## License
+
+[MIT](LICENSE)
