@@ -5,7 +5,7 @@ The board has three layers. Each one only points at the layer before it, so noth
 | Layer | What it is | Rule |
 |---|---|---|
 | **Recordings** | Full captures of a tab, or imported audio files | Never modified. Snip as many sounds from one as you like, so there is no need to duplicate it |
-| **Sounds** | Finished, labeled clips | Each is its own WAV file. It remembers which recording and time range it came from, but survives if that recording is deleted |
+| **Sounds** | Finished, labeled clips | Each is its own WAV file. It remembers which recording and time range it came from, but survives if that recording is deleted, and can still be edited |
 | **Profiles** | Named, ordered sets of sounds shown as a board | One sound can be in many profiles. Deleting a profile never deletes sounds |
 
 ## 1. Record first, snip later
@@ -26,6 +26,12 @@ The board has three layers. Each one only points at the layer before it, so noth
 - The Board view shows one profile at a time. Edit mode picks which sounds are on it and their order.
 - The last profile you used is shown when you come back.
 
+## 4. Edit sounds without the recording
+
+- Each sound also keeps up to 5 s of audio on both sides of the cut, so either end can move in or out.
+- Saving an edit updates the sound on every profile.
+- Sounds from before this feature get their extra audio when first edited, or when their recording is deleted.
+
 ## Storage
 
 Everything lives in `data/`, which is gitignored:
@@ -35,6 +41,7 @@ data/
   library.json     recordings, sounds and profiles
   recordings/      original audio, untouched
   sounds/          finished WAV clips
+  editable/        each clip with the extra audio around it
 ```
 
 Sounds saved by the first version (`sounds/sounds.json`) are copied into `data/` the first time the new server starts. The originals are left alone.

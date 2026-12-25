@@ -9,6 +9,7 @@ You don't have to hit record at the perfect moment. Let the video play, stop whe
 - **Records a Chrome tab directly.** No virtual audio cable or system audio driver, on a Mac included.
 - **Keeps the full recording.** Make many sounds from one capture, and come back for more later.
 - **Snip by ear or by eye.** Zoom into the waveform, drag the edges, or mark start and end while it plays.
+- **Edit any sound later.** Each one keeps about 5 seconds of extra audio on both sides, so you can make it shorter or longer even after deleting the recording.
 - **Profiles.** Build different boards from one library of sounds.
 - **Stays on your computer.** Everything is saved as ordinary files in `data/`. No account, no uploads.
 - **No dependencies.** Plain HTML, CSS and JavaScript with a small Node server.
@@ -34,6 +35,8 @@ Then open <http://localhost:4444> in Chrome. Set `PORT` to use another port, or 
 5. Go to **Board** and click a sound to play it. Click again to stop.
 
 Keys while snipping: `Space` play or pause, `P` play the selection, `I` set the start, `O` set the end.
+
+To fix a sound, click **Edit** next to it in **Sounds**, or on a board in Edit mode.
 
 **Good to know**
 

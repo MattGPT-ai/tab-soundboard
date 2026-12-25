@@ -16,18 +16,42 @@ function clock(t, digits = 0) {
 }
 const soundsFrom = (recording) => library.sounds.filter((s) => s.recordingId === recording.id && s.end !== null);
 
+const EXTRA = 5; // seconds kept on each side of a sound, so it can be re-trimmed later
+const isEditable = (sound) => typeof sound.clipEnd === 'number';
+const lengthOf = (s) => (isEditable(s) ? s.clipEnd - s.clipStart : s.end === null ? null : s.end - s.start);
+
 async function api(method, path, body) {
   const res = await fetch('/api/' + path, { method, body: body === undefined || body instanceof Blob ? body : JSON.stringify(body) });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error);
   return data;
 }
+async function loadAudio(kind, id) {
+  const res = await fetch(`/audio/${kind}/${id}`);
+  if (!res.ok) throw new Error((await res.json()).error);
+  return audioCtx().decodeAudioData(await res.arrayBuffer());
+}
+// A range plus the extra audio around it, ready to send
+function withExtra(buffer, start, end) {
+  const from = Math.max(0, start - EXTRA), to = Math.min(buffer.duration, end + EXTRA);
+  return { wav: toWav(buffer, from, to), clipStart: start - from, clipEnd: end - from };
+}
+// Sounds saved by earlier versions have no extra audio until this adds it.
+async function addExtra(sound, recordingBuffer) {
+  const { wav, clipStart = '', clipEnd = '' } = recordingBuffer
+    ? withExtra(recordingBuffer, sound.start, sound.end)
+    : { wav: await (await fetch('/audio/sounds/' + sound.id)).blob() };
+  return api('PUT', `sounds/${sound.id}?` + new URLSearchParams({ clipStart, clipEnd }), wav);
+}
+async function refresh() {
+  library = await api('GET', 'library');
+  render();
+}
 // Run a change, then show the library as it now is on disk.
 async function change(what, action) {
   try {
     const result = await action();
-    library = await api('GET', 'library');
-    render();
+    await refresh();
     return result;
   } catch (err) { say(`Couldn't ${what}: ${err.message}`); }
 }
@@ -46,7 +70,7 @@ function playSound(sound) {
   stopPlayer();
   if (ed) { stopSnip(); draw(); }
   if (wasPlaying) return; // clicking a playing sound stops it
-  player.src = '/audio/sounds/' + sound.id;
+  player.src = `/audio/sounds/${sound.id}?v=${sound.clipStart}-${sound.clipEnd}`; // new address after an edit
   markPlaying(sound.id);
   player.play().catch((err) => {
     if (err.name === 'AbortError') return; // another sound was clicked
@@ -95,7 +119,9 @@ function renderBoard() {
       cell.append(el('div', { className: 'tools' },
         button('←', () => move(i, -1), { disabled: i === 0, ariaLabel: `Move ${sound.label} earlier` }),
         button('→', () => move(i, 1), { disabled: i === sounds.length - 1, ariaLabel: `Move ${sound.label} later` }),
-        button('Remove', () => setSounds(profile, profile.soundIds.filter((id) => id !== sound.id)))));
+        button('Edit', () => editSound(sound), { className: 'wide' }),
+        button('✕', () => setSounds(profile, profile.soundIds.filter((id) => id !== sound.id)),
+          { title: 'Remove from this profile', ariaLabel: `Remove ${sound.label} from this profile` })));
     }
     return cell;
   }));
@@ -112,23 +138,40 @@ function renderBoard() {
 }
 
 // ---- Lists ----
-function rename(kind, item) {
+function renameRecording(item) {
   const label = prompt('New name', item.label);
-  if (label?.trim()) change('rename it', () => api('PATCH', `${kind}/${item.id}`, { label }));
+  if (label?.trim()) change('rename it', () => api('PATCH', 'recordings/' + item.id, { label }));
+}
+function deleteSound(sound) {
+  if (!confirm(`Delete "${sound.label}"? It will be removed from every profile.`)) return;
+  if (playingId === sound.id) stopPlayer();
+  change('delete it', () => api('DELETE', 'sounds/' + sound.id));
+}
+async function deleteRecording(recording) {
+  if (!confirm(`Delete the recording "${recording.label}"? Sounds you made from it are kept, and you can still edit them.`)) return;
+  const older = soundsFrom(recording).filter((s) => !isEditable(s));
+  if (older.length) {
+    say('Keeping a little extra audio for its sounds…');
+    try {
+      const buffer = await loadAudio('recordings', recording.id);
+      for (const sound of older) await addExtra(sound, buffer);
+    } catch (err) {
+      say('');
+      if (!confirm(`Couldn't keep extra audio for the sounds from this recording (${err.message}). Delete it anyway? You won't be able to make those sounds longer.`)) return;
+    }
+  }
+  if (await change('delete it', () => api('DELETE', 'recordings/' + recording.id))) say('');
 }
 function soundRow(sound) {
   const recording = library.recordings.find((r) => r.id === sound.recordingId);
   const on = library.profiles.filter((p) => p.soundIds.includes(sound.id)).map((p) => p.name);
-  const details = [sound.end !== null && `${(sound.end - sound.start).toFixed(2)} s`, recording && `from ${recording.label}`, on.length ? `on ${on.join(', ')}` : 'not on a profile'];
+  const length = lengthOf(sound);
+  const details = [length !== null && `${length.toFixed(2)} s`, recording && `from ${recording.label}`, on.length ? `on ${on.join(', ')}` : 'not on a profile'];
   const row = el('li', {},
     soundButton(sound, '', 'Play'),
     el('span', { className: 'name' }, sound.label, el('small', { textContent: details.filter(Boolean).join(' · ') })));
   if (recording && sound.end !== null) row.append(button('Show in recording', () => showRecording(recording, sound)));
-  row.append(button('Rename', () => rename('sounds', sound)), button('Delete', () => {
-    if (!confirm(`Delete "${sound.label}"? It will be removed from every profile.`)) return;
-    if (playingId === sound.id) stopPlayer();
-    change('delete it', () => api('DELETE', 'sounds/' + sound.id));
-  }));
+  row.append(button('Edit', () => editSound(sound)), button('Delete', () => deleteSound(sound)));
   return row;
 }
 function recordingRow(recording) {
@@ -137,11 +180,8 @@ function recordingRow(recording) {
   return el('li', {},
     el('span', { className: 'name' }, recording.label, el('small', { textContent: details.filter(Boolean).join(' · ') })),
     button('Snip sounds', () => showRecording(recording)),
-    button('Rename', () => rename('recordings', recording)),
-    button('Delete', () => {
-      if (!confirm(`Delete the recording "${recording.label}"? Sounds you made from it are kept.`)) return;
-      change('delete it', () => api('DELETE', 'recordings/' + recording.id));
-    }));
+    button('Rename', () => renameRecording(recording)),
+    button('Delete', () => deleteRecording(recording)));
 }
 function fillList(id, rows, empty) {
   $(id).replaceChildren(...(rows.length ? rows : [el('li', { className: 'muted', textContent: empty })]));
@@ -153,7 +193,7 @@ function render() {
   renderBoard();
   fillList('sound-list', library.sounds.map(soundRow), 'No sounds yet.');
   fillList('recording-list', library.recordings.map(recordingRow).reverse(), 'No recordings yet.');
-  if (ed) {
+  if (ed?.recording) {
     ed.recording = library.recordings.find((r) => r.id === ed.recording.id) ?? ed.recording;
     $('snip-title').textContent = ed.recording.label;
     fillList('snip-list', soundsFrom(ed.recording).map(soundRow), 'None yet. Select a part of the waveform, name it, and save.');
@@ -162,26 +202,40 @@ function render() {
   markPlaying(playingId);
 }
 
-// ---- Views: #board, #sounds, #recordings, #snip/<recording id> ----
+// ---- Views: #board, #sounds, #recordings, #snip/<recording id>, #edit/<sound id> ----
 let handoff = null; // what to open next: { id, buffer, select, message }
+let notice = ''; // what to say after moving to another view
+let cameFrom = 'sounds'; // where to go back to after editing a sound
 let routeCount = 0;
 function showRecording(recording, select, extra) {
   handoff = { id: recording.id, select, ...extra };
   if (location.hash === '#snip/' + recording.id) route();
   else location.hash = 'snip/' + recording.id;
 }
+function editSound(sound) {
+  cameFrom = location.hash.slice(1) || 'board';
+  location.hash = 'edit/' + sound.id;
+}
+function leaveEditor(view, message = '') {
+  notice = message;
+  location.hash = view;
+}
 async function route() {
   const turn = ++routeCount;
   const [view, id] = (location.hash.slice(1) || 'board').split('/');
-  const name = $('view-' + view) ? view : 'board';
+  const editingSound = view === 'edit', name = editingSound ? 'snip' : $('view-' + view) ? view : 'board';
   document.querySelectorAll('main > section').forEach((s) => { s.hidden = s.id !== 'view-' + name; });
-  document.querySelectorAll('nav a').forEach((a) => a.toggleAttribute('aria-current', a.hash === '#' + (name === 'snip' ? 'recordings' : name)));
+  document.querySelectorAll('nav a').forEach((a) => a.toggleAttribute('aria-current', a.hash === '#' + (editingSound ? 'sounds' : name === 'snip' ? 'recordings' : name)));
   stopPlayer();
-  say('');
+  say(notice);
+  notice = '';
   const { buffer: ready, select, message } = handoff && handoff.id === id ? handoff : {};
   handoff = null;
-  const open = ed && ed.recording.id === id ? ed.buffer : null;
+  const open = !editingSound && ed?.recording && ed.recording.id === id ? ed.buffer : null;
   if (name !== 'snip') return closeSnip();
+  $('snip-form').hidden = $('snip-sounds').hidden = editingSound;
+  $('edit-form').hidden = !editingSound;
+  if (editingSound) return openSound(id, turn);
 
   const recording = library.recordings.find((r) => r.id === id);
   if (!recording) { location.hash = 'recordings'; return; }
@@ -191,9 +245,7 @@ async function route() {
     $('view-snip').hidden = true;
     say('Loading recording…');
     try {
-      const res = await fetch('/audio/recordings/' + id);
-      if (!res.ok) throw new Error((await res.json()).error);
-      buffer = await audioCtx().decodeAudioData(await res.arrayBuffer());
+      buffer = await loadAudio('recordings', id);
     } catch (err) {
       if (turn === routeCount) say(`Couldn't open that recording: ${err.message}`);
       return;
@@ -201,11 +253,38 @@ async function route() {
     if (turn !== routeCount) return; // you moved on while it loaded
     $('view-snip').hidden = false;
   }
-  const hasSound = openSnip(recording, buffer, select);
+  const hasSound = openSnip({ recording }, buffer, select);
   $('snip-label').value = '';
   render();
   say(hasSound ? message || '' : 'This recording is silent. Check that "Also share tab audio" was on and the video was playing.');
   if (recording.duration === null) change('save its length', () => api('PATCH', 'recordings/' + id, { duration: buffer.duration }));
+}
+
+async function openSound(id, turn) {
+  closeSnip();
+  $('view-snip').hidden = true;
+  let sound = library.sounds.find((s) => s.id === id);
+  if (!sound) { location.hash = 'sounds'; return; }
+  say('Loading sound…');
+  let buffer;
+  try {
+    if (!isEditable(sound)) {
+      const recording = sound.end !== null && library.recordings.find((r) => r.id === sound.recordingId);
+      // Without its recording, the sound itself is all there is to work with.
+      sound = await addExtra(sound, recording && await loadAudio('recordings', recording.id).catch(() => null));
+      await refresh();
+    }
+    buffer = await loadAudio('editable', id);
+  } catch (err) {
+    if (turn === routeCount) say(`Couldn't open that sound: ${err.message}`);
+    return;
+  }
+  if (turn !== routeCount) return; // you moved on while it loaded
+  $('view-snip').hidden = false;
+  $('snip-title').textContent = `Edit "${sound.label}"`;
+  $('edit-label').value = sound.label;
+  openSnip({ sound }, buffer, { start: sound.clipStart, end: sound.clipEnd });
+  say('');
 }
 
 // ---- Recording and importing: save the whole thing first, snip after ----
@@ -302,14 +381,27 @@ $('snip-form').onsubmit = async (e) => {
   if (!label) { say('Name the sound first.'); return $('snip-label').focus(); }
   const { start, end, buffer, recording } = ed;
   $('snip-save').disabled = true;
-  const query = new URLSearchParams({ label, recordingId: recording.id, start, end, profileId });
-  const sound = await change('save the sound', () => api('POST', 'sounds?' + query, toWav(buffer, start, end)));
+  const { wav, clipStart, clipEnd } = withExtra(buffer, start, end);
+  const query = new URLSearchParams({ label, recordingId: recording.id, start, end, clipStart, clipEnd, profileId });
+  const sound = await change('save the sound', () => api('POST', 'sounds?' + query, wav));
   $('snip-save').disabled = false;
   if (!sound) return;
   $('snip-label').value = '';
   $('snip-label').blur(); // so the shortcuts work for the next snip
   say(`Saved "${sound.label}". Select another part to make the next one.`);
 };
+
+$('edit-form').onsubmit = async (e) => {
+  e.preventDefault();
+  const label = $('edit-label').value.trim();
+  if (!label) { say('Name the sound first.'); return $('edit-label').focus(); }
+  const { sound, start, end } = ed;
+  $('edit-save').disabled = true;
+  const saved = await change('save the sound', () => api('PATCH', 'sounds/' + sound.id, { label, clipStart: start, clipEnd: end }));
+  $('edit-save').disabled = false;
+  if (saved && ed?.sound === sound) leaveEditor(cameFrom, `Saved "${saved.label}".`);
+};
+$('edit-cancel').onclick = () => leaveEditor(cameFrom);
 
 initSnip();
 addEventListener('hashchange', route);

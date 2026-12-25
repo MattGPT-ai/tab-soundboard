@@ -31,7 +31,17 @@ async function start(t, { legacy } = {}) {
     async restart() { server.close(); server.closeAllConnections(); server = await open(); },
   };
 }
-const audio = Buffer.from('RIFFdata');
+// Mono 16-bit WAV at 100 Hz whose samples count up, so a cut is easy to check.
+function wav(from, to) {
+  const data = Buffer.from(Int16Array.from({ length: to - from }, (_, i) => from + i).buffer), h = Buffer.alloc(44);
+  h.write('RIFF'); h.writeUInt32LE(36 + data.length, 4); h.write('WAVEfmt ', 8);
+  h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(100, 24);
+  h.writeUInt32LE(200, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
+  h.write('data', 36); h.writeUInt32LE(data.length, 40);
+  return Buffer.concat([h, data]);
+}
+const audio = wav(0, 150);
+const bytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuffer());
 
 test('one recording can give several sounds, which outlive it', async (t) => {
   const s = await start(t);
@@ -50,7 +60,7 @@ test('one recording can give several sounds, which outlive it', async (t) => {
   assert.deepEqual(library.sounds.map((x) => x.recordingId), [null, null]);
   assert.deepEqual(library.profiles[0].soundIds, ids);
   assert.deepEqual(fs.readdirSync(path.join(s.dataDir, 'recordings')), []);
-  assert.equal(await (await fetch(s.url(`/audio/sounds/${ids[0]}`))).text(), 'RIFFdata');
+  assert.deepEqual(await bytes(s.url(`/audio/sounds/${ids[0]}`)), audio);
 });
 
 test('profiles share sounds, keep their order, and persist', async (t) => {
@@ -89,4 +99,30 @@ test('bad requests are refused', async (t) => {
   assert.equal((await s.call('GET', '/audio/sounds/..%2f..%2fserver.js')).status, 404);
   assert.equal((await s.call('GET', '/constructor')).status, 404);
   assert.deepEqual((await s.call('GET', '/api/library')).data.sounds, []);
+});
+
+test('a sound can be made shorter or longer after its recording is gone', async (t) => {
+  const s = await start(t);
+  const rec = (await s.call('POST', '/api/recordings?label=R', audio)).data;
+  // The recording's 10 s to 20 s, cut to 15 s - 16 s
+  const sound = (await s.call('POST', `/api/sounds?label=A&recordingId=${rec.id}&start=15&end=16&clipStart=5&clipEnd=6`, wav(1000, 2000))).data;
+  const url = s.url(`/audio/sounds/${sound.id}`);
+  assert.deepEqual(await bytes(url), wav(1500, 1600));
+  await s.call('DELETE', `/api/recordings/${rec.id}`);
+  const edited = (await s.call('PATCH', `/api/sounds/${sound.id}`, { label: 'B', clipStart: 4.5, clipEnd: 8 })).data;
+  assert.deepEqual([edited.label, edited.start, edited.end, edited.clipStart, edited.clipEnd], ['B', 14.5, 18, 4.5, 8]);
+  assert.deepEqual(await bytes(url), wav(1450, 1800));
+  assert.equal((await s.call('PATCH', `/api/sounds/${sound.id}`, { clipStart: 3, clipEnd: 3 })).status, 400);
+  assert.equal((await s.call('PATCH', `/api/sounds/${sound.id}`, { clipStart: 3 })).status, 400);
+  assert.deepEqual(await bytes(url), wav(1450, 1800));
+});
+
+test('older sounds become editable without changing', async (t) => {
+  const s = await start(t, { legacy: [{ id: 'abc', label: 'Old', file: 'old-abc.wav' }] });
+  const before = await bytes(s.url('/audio/sounds/abc'));
+  assert.equal((await s.call('PATCH', '/api/sounds/abc', { clipStart: 0, clipEnd: 1 })).status, 409);
+  assert.equal((await s.call('PUT', '/api/sounds/abc?clipStart=1&clipEnd=2', wav(0, 500))).data.clipEnd, 2);
+  assert.deepEqual(await bytes(s.url('/audio/sounds/abc')), before);
+  assert.equal((await s.call('PATCH', '/api/sounds/abc', { clipStart: 1, clipEnd: 3 })).status, 200);
+  assert.deepEqual(await bytes(s.url('/audio/sounds/abc')), wav(100, 300));
 });

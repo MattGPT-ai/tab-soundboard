@@ -7,6 +7,7 @@ const { pipeline } = require('node:stream/promises');
 const { Transform } = require('node:stream');
 
 const MAX_AUDIO = 2 * 1024 ** 3;
+const MAX_SOUND = 512 * 1024 ** 2;
 const MAX_JSON = 1024 ** 2;
 const PAGES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
@@ -32,16 +33,38 @@ function fileName(label, id, ext) {
   return `${slug || 'audio'}-${id}.${ext}`;
 }
 
+// Cut a range out of a WAV made by the page (16-bit PCM with a plain 44-byte header).
+function cutWav(wav, start, end) {
+  if (wav.length <= 44 || wav.toString('latin1', 8, 16) !== 'WAVEfmt ' || wav.toString('latin1', 36, 40) !== 'data') {
+    throw fail(400, 'Expected a WAV file');
+  }
+  const rate = wav.readUInt32LE(24), frameSize = wav.readUInt16LE(32);
+  if (!rate || !frameSize) throw fail(400, 'Expected a WAV file');
+  const frames = Math.floor((wav.length - 44) / frameSize);
+  const from = Math.min(Math.round((start ?? 0) * rate), frames);
+  const to = end === null ? frames : Math.min(Math.round(end * rate), frames);
+  if (to <= from) throw fail(400, 'The end must be after the start');
+  const header = Buffer.from(wav.subarray(0, 44)), data = wav.subarray(44 + from * frameSize, 44 + to * frameSize);
+  header.writeUInt32LE(36 + data.length, 4);
+  header.writeUInt32LE(data.length, 40);
+  return { wav: Buffer.concat([header, data]), clipStart: from / rate, clipEnd: to / rate };
+}
+function writeSafely(file, data) {
+  fs.writeFileSync(file + '.part', data);
+  fs.renameSync(file + '.part', file);
+}
+
 // library.json holds { recordings, sounds, profiles }; the audio sits next to it.
+// editable/ has each sound with some extra audio on both sides, under the same file name,
+// so it can be re-trimmed without its recording. clipStart and clipEnd are the cut within it.
 function openLibrary(dataDir, legacyDir) {
   const index = path.join(dataDir, 'library.json');
-  const dirs = { recordings: path.join(dataDir, 'recordings'), sounds: path.join(dataDir, 'sounds') };
+  const dirs = { recordings: path.join(dataDir, 'recordings'), sounds: path.join(dataDir, 'sounds'), editable: path.join(dataDir, 'editable') };
   Object.values(dirs).forEach((dir) => fs.mkdirSync(dir, { recursive: true }));
 
   const load = () => JSON.parse(fs.readFileSync(index, 'utf8'));
   function store(library) {
-    fs.writeFileSync(index + '.tmp', JSON.stringify(library, null, 2) + '\n');
-    fs.renameSync(index + '.tmp', index);
+    writeSafely(index, JSON.stringify(library, null, 2) + '\n');
   }
 
   if (!fs.existsSync(index)) {
@@ -60,15 +83,19 @@ function openLibrary(dataDir, legacyDir) {
   return { dirs, load, store };
 }
 
-async function readJson(req) {
+async function readBody(req, max) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
-    if ((size += chunk.length) > MAX_JSON) throw fail(413, 'Request is too large');
+    if ((size += chunk.length) > max) throw fail(413, 'Request is too large');
     chunks.push(chunk);
   }
+  return Buffer.concat(chunks);
+}
+async function readJson(req) {
+  const data = await readBody(req, MAX_JSON);
   let body;
-  try { body = JSON.parse(Buffer.concat(chunks)); } catch { throw fail(400, 'Invalid JSON'); }
+  try { body = JSON.parse(data); } catch { throw fail(400, 'Invalid JSON'); }
   if (!body || typeof body !== 'object') throw fail(400, 'Invalid JSON');
   return body;
 }
@@ -143,14 +170,18 @@ function createServer({ dataDir, legacyDir }) {
       return recording;
     },
 
+    // The body is the sound with extra audio around it; clipStart and clipEnd say where to cut.
     async 'POST sounds'({ req, query }) {
       const id = newId();
       const label = cleanText(query.get('label'));
+      const body = await readBody(req, MAX_SOUND);
+      const { wav, clipStart, clipEnd } = cutWav(body, seconds(query.get('clipStart')), seconds(query.get('clipEnd')));
       const sound = {
         id, label, file: fileName(label, id, 'wav'), recordingId: query.get('recordingId') || null,
-        start: seconds(query.get('start')), end: seconds(query.get('end')),
+        start: seconds(query.get('start')), end: seconds(query.get('end')), clipStart, clipEnd,
       };
-      await saveAudio(req, path.join(dirs.sounds, sound.file));
+      writeSafely(path.join(dirs.editable, sound.file), body);
+      writeSafely(path.join(dirs.sounds, sound.file), wav);
       const library = load();
       if (!library.recordings.some((r) => r.id === sound.recordingId)) sound.recordingId = null;
       library.sounds.push(sound);
@@ -162,7 +193,32 @@ function createServer({ dataDir, legacyDir }) {
       const body = await readJson(req);
       const library = load();
       const sound = find(library.sounds, id);
-      sound.label = cleanText(body.label);
+      if ('label' in body) sound.label = cleanText(body.label);
+      if ('clipStart' in body || 'clipEnd' in body) {
+        const editable = path.join(dirs.editable, sound.file);
+        if (!fs.existsSync(editable)) throw fail(409, 'This sound has no editable audio yet');
+        const from = seconds(body.clipStart), to = seconds(body.clipEnd);
+        if (from === null || to === null) throw fail(400, 'A start and end are required');
+        const { wav, clipStart, clipEnd } = cutWav(fs.readFileSync(editable), from, to);
+        if (sound.end !== null) { // keep its place in the recording in step
+          sound.start = Math.max(0, sound.start + clipStart - sound.clipStart);
+          sound.end += clipEnd - sound.clipEnd;
+        }
+        Object.assign(sound, { clipStart, clipEnd });
+        writeSafely(path.join(dirs.sounds, sound.file), wav);
+      }
+      store(library);
+      return sound;
+    },
+    // Add editable audio to a sound saved before sounds had any. The sound itself is unchanged.
+    async 'PUT sounds'({ req, id, query }) {
+      const body = await readBody(req, MAX_SOUND);
+      const { clipStart, clipEnd } = cutWav(body, seconds(query.get('clipStart')), seconds(query.get('clipEnd')));
+      const library = load();
+      const sound = find(library.sounds, id);
+      if (typeof sound.clipEnd === 'number') return sound;
+      writeSafely(path.join(dirs.editable, sound.file), body);
+      Object.assign(sound, { clipStart, clipEnd });
       store(library);
       return sound;
     },
@@ -172,7 +228,7 @@ function createServer({ dataDir, legacyDir }) {
       library.sounds = library.sounds.filter((s) => s !== sound);
       library.profiles.forEach((p) => { p.soundIds = p.soundIds.filter((x) => x !== id); });
       store(library);
-      fs.rmSync(path.join(dirs.sounds, sound.file), { force: true });
+      for (const dir of [dirs.sounds, dirs.editable]) fs.rmSync(path.join(dir, sound.file), { force: true });
       return sound;
     },
 
@@ -222,11 +278,11 @@ function createServer({ dataDir, legacyDir }) {
       return res.end(fs.readFileSync(path.join(__dirname, 'public', file)));
     }
     if (req.method === 'GET' && root === 'audio' && Object.hasOwn(dirs, kind)) {
-      const item = find(load()[kind], name);
+      const item = find(load()[kind === 'editable' ? 'sounds' : kind], name);
       const file = path.join(dirs[kind], item.file);
       if (!fs.existsSync(file)) throw fail(404, 'The audio file is missing');
       res.writeHead(200, {
-        'Content-Type': kind === 'sounds' ? 'audio/wav' : 'application/octet-stream',
+        'Content-Type': kind === 'recordings' ? 'application/octet-stream' : 'audio/wav',
         'Content-Length': fs.statSync(file).size,
         'X-Content-Type-Options': 'nosniff',
       });
@@ -234,7 +290,7 @@ function createServer({ dataDir, legacyDir }) {
     }
     if (root === 'api') {
       const route = `${req.method} ${kind}`;
-      const needsId = req.method === 'PATCH' || req.method === 'DELETE';
+      const needsId = ['PATCH', 'PUT', 'DELETE'].includes(req.method);
       if (Object.hasOwn(api, route) && needsId === Boolean(name)) {
         const result = await api[route]({ req, id: name, query: url.searchParams });
         return json(res, req.method === 'POST' ? 201 : 200, result);

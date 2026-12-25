@@ -1,8 +1,8 @@
-// The snipping view: pick ranges out of a recording by eye and by ear.
+// The waveform editor: pick ranges out of a recording, or re-trim a single sound.
 const PEAK_SIZE = 256; // samples per precomputed peak
 const MIN_CLIP = 0.02, MIN_VIEW = 0.2; // seconds
 
-let ed = null; // { recording, buffer, peaks, start, end, head, from, to }
+let ed = null; // { recording or sound, buffer, peaks, start, end, head, from, to }
 let source = null; // the playing AudioBufferSourceNode, with .offset and .startedAt
 let ctx;
 const audioCtx = () => (ctx ??= new AudioContext());
@@ -20,20 +20,20 @@ function computePeaks(buffer) {
   return peaks;
 }
 
-// `select` is an optional { start, end } to open at.
-function openSnip(recording, buffer, select) {
+// `item` is { recording } or { sound }; `select` is an optional { start, end } to open at.
+function openSnip(item, buffer, select) {
   closeSnip();
   const peaks = computePeaks(buffer), total = buffer.duration;
   const toTime = (p) => (p * PEAK_SIZE) / buffer.sampleRate;
   const first = peaks.findIndex((v) => v > 0.01), last = peaks.findLastIndex((v) => v > 0.01);
   let max = 0;
   for (const v of peaks) if (v > max) max = v;
-  ed = { recording, buffer, peaks, max: max || 1, start: 0, end: total, head: 0, from: 0, to: total };
+  ed = { ...item, buffer, peaks, max: max || 1, start: 0, end: total, head: 0, from: 0, to: total };
   if (select) setRange(select.start, select.end);
   else if (first >= 0) setRange(toTime(first), toTime(last + 1)); // skip silence at the ends
   else setRange(0, total);
   ed.head = ed.start;
-  if (select) zoomToSelection();
+  if (select && item.recording) zoomToSelection();
   draw();
   return first >= 0; // false when the recording is silent
 }
@@ -140,7 +140,7 @@ function paint(canvas, from, to) {
 
   g.fillStyle = accent; // ranges already saved as sounds
   g.globalAlpha = 0.18;
-  for (const s of soundsFrom(ed.recording)) g.fillRect(x(s.start), 0, Math.max(1, x(s.end) - x(s.start)), h);
+  for (const s of ed.recording ? soundsFrom(ed.recording) : []) g.fillRect(x(s.start), 0, Math.max(1, x(s.end) - x(s.start)), h);
 
   const perPixel = ((to - from) * rate) / w, coarse = perPixel >= PEAK_SIZE;
   const channels = coarse ? [ed.peaks] : Array.from({ length: ed.buffer.numberOfChannels }, (_, c) => ed.buffer.getChannelData(c));
