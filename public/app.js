@@ -15,7 +15,7 @@ function clock(t, digits = 0) {
   return `${m}:${(rounded - m * 60).toFixed(digits).padStart(digits ? digits + 3 : 2, '0')}`;
 }
 const matches = (text, query) => text.toLowerCase().includes(query.trim().toLowerCase());
-const noMatch = (query) => `No sounds match "${query.trim()}".`;
+const noMatch = (query, where = '') => `No sounds${where} match "${query.trim()}".`;
 const soundsFrom = (recording) => library.sounds.filter((s) => s.recordingId === recording.id && s.end !== null);
 
 const EXTRA = 5; // seconds kept on each side of a sound, so it can be re-trimmed later
@@ -242,7 +242,7 @@ const setSounds = (profile, soundIds) => change('update the profile', () => api(
 function renderBoard() {
   const profile = currentProfile(), byId = new Map(library.sounds.map((s) => [s.id, s]));
   const sounds = profile ? profile.soundIds.map((id) => byId.get(id)) : library.sounds;
-  const canEdit = editing && profile;
+  const canEdit = editing && profile, query = $('find-board').value, searching = Boolean(query.trim());
   $('edit-board').textContent = editing ? 'Done' : 'Edit';
   $('edit-board').setAttribute('aria-pressed', editing);
   $('edit-board').disabled = !profile;
@@ -254,13 +254,13 @@ function renderBoard() {
     setSounds(profile, ids);
   };
   $('grid').replaceChildren(...sounds.map((sound, i) => {
-    const cell = el('div', { className: 'cell' }, padFor(sound));
+    const cell = el('div', { className: 'cell', hidden: !matches(sound.label, query) }, padFor(sound));
     if (canEdit) {
-      cell.draggable = true;
+      if (!searching) cell.draggable = true; // the order only makes sense with every sound showing
       cell.dataset.id = sound.id;
       cell.append(el('div', { className: 'tools' },
-        button('←', () => move(i, -1), { disabled: i === 0, ariaLabel: `Move ${sound.label} earlier` }),
-        button('→', () => move(i, 1), { disabled: i === sounds.length - 1, ariaLabel: `Move ${sound.label} later` }),
+        button('←', () => move(i, -1), { disabled: searching || i === 0, ariaLabel: `Move ${sound.label} earlier` }),
+        button('→', () => move(i, 1), { disabled: searching || i === sounds.length - 1, ariaLabel: `Move ${sound.label} later` }),
         button('Edit', () => editSound(sound), { className: 'wide' }),
         button('✕', () => setSounds(profile, profile.soundIds.filter((id) => id !== sound.id)),
           { title: 'Remove from this profile', ariaLabel: `Remove ${sound.label} from this profile` })));
@@ -271,8 +271,26 @@ function renderBoard() {
     $('grid').append(el('p', { className: 'muted', textContent: library.sounds.length
       ? 'This profile is empty. Click Edit to add sounds.'
       : 'No sounds yet. Click Record a tab to capture some audio, then snip sounds out of it.' }));
+  } else if (!sounds.some((s) => matches(s.label, query))) {
+    $('grid').append(el('p', { className: 'muted', textContent: noMatch(query, profile ? ' on this profile' : '') }));
   }
+  $('grid').classList.toggle('searching', searching);
+  renderOtherProfiles(profile, searching && query);
   if (canEdit) renderAvailable();
+}
+// Profiles that a search matches, by their name or by the sounds on them
+function renderOtherProfiles(current, query) {
+  const found = !query ? [] : library.profiles.filter((p) => p !== current).map((p) => {
+    const count = library.sounds.filter((s) => p.soundIds.includes(s.id) && matches(s.label, query)).length;
+    return { ...p, count, wanted: count > 0 || matches(p.name, query) };
+  }).filter((p) => p.wanted);
+  $('other-profiles').hidden = !found.length;
+  $('other-profiles').replaceChildren(el('span', { className: 'muted', textContent: 'Other profiles:' }), ...found.map((p) => (
+    button(p.count ? `${p.name} (${p.count} sound${p.count === 1 ? '' : 's'})` : p.name, () => {
+      if (!p.count) $('find-board').value = ''; // found by its name, so show all of it
+      editing = false;
+      showProfile(p.id);
+    }))));
 }
 function renderAvailable() {
   const profile = currentProfile(), query = $('find-available').value;
@@ -652,6 +670,7 @@ addEventListener('beforeunload', (e) => { if (recorder || unsaved || isUnsaved()
 $('profile').onchange = () => { editing = false; showProfile($('profile').value); };
 $('stop-all').onclick = () => stopSounds();
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('delete-dialog').open) stopSounds(); });
+$('find-board').oninput = () => { renderBoard(); markPlaying(); };
 $('find-available').oninput = renderAvailable;
 $('edit-board').onclick = () => { editing = !editing; $('find-available').value = ''; renderBoard(); markPlaying(); };
 $('new-profile').onclick = async () => {

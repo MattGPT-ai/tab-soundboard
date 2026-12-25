@@ -27,6 +27,7 @@ The board has three layers. Each one only points at the layer before it, so noth
 
 - A Sounds view lists every finished sound.
 - The Board view shows one profile at a time. Edit mode picks which sounds are on it and their order: drag a sound to move it, or use its arrow buttons.
+- Search on the board filters its sounds, and lists other profiles that match by name or by a sound on them. Reordering waits until the search is cleared.
 - The last profile you used is shown when you come back.
 
 ## 4. Edit sounds without the recording
