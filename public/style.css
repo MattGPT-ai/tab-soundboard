@@ -31,6 +31,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: 1
 
 #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
 .pad { width: 100%; height: 100px; font-weight: 600; overflow: hidden; overflow-wrap: anywhere; }
+.pad:active { transform: scale(.97); }
 .playing { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .tools { display: flex; gap: 6px; margin-top: 6px; }
 .tools button { font-size: 13px; padding: 4px 8px; }

@@ -69,7 +69,7 @@ function stopSnip() {
   $('play-selection').textContent = 'Play selection';
 }
 async function playSnip(from, until, button, activeText) {
-  stopPlayer();
+  stopSounds();
   stopSnip();
   const ac = audioCtx(), editor = ed;
   await ac.resume();

@@ -33,6 +33,12 @@ The board has three layers. Each one only points at the layer before it, so noth
 - Sounds from before this feature get their extra audio when first edited, or when their recording is deleted.
 - Deleting a recording or sound offers the system Trash or permanent deletion.
 
+## 5. Overlapping sounds
+
+- Every press starts a new copy of the sound, up to 10 at once. The oldest stops to make room for another.
+- Stop all, or Esc, silences everything.
+- A limiter keeps stacked sounds from distorting.
+
 ## Storage
 
 Everything lives in `data/`, which is gitignored:
@@ -52,5 +58,4 @@ Sounds saved by the first version (`sounds/sounds.json`) are copied into `data/`
 - Drop markers while recording, to find moments in a long capture
 - Keyboard shortcuts for sounds
 - Even out volume between sounds
-- Overlapping sounds
 - Export and import a profile

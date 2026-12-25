@@ -56,27 +56,59 @@ async function change(what, action) {
   } catch (err) { say(`Couldn't ${what}: ${err.message}`); }
 }
 
-// ---- Playing sounds: one at a time ----
-const player = new Audio();
-let playingId = null;
-function markPlaying(id) {
-  playingId = id;
-  document.querySelectorAll('[data-sound]').forEach((b) => b.classList.toggle('playing', b.dataset.sound === id));
+// ---- Playing sounds: several at once, including the same one repeatedly ----
+const MAX_VOICES = 10; // one more than this stops the oldest
+const MAX_CACHED = 40;
+let voices = []; // oldest first: { id, node }, where node is null until the audio is ready
+const cache = new Map(); // decoded sounds, so repeat presses start instantly
+let output;
+
+// Everything goes through a limiter, so loud sounds don't distort when they stack up.
+function buildOutput(ac) {
+  const limiter = new DynamicsCompressorNode(ac, { threshold: -3, knee: 0, ratio: 20, attack: 0.002, release: 0.1 });
+  const level = new GainNode(ac, { gain: 0.82 }); // undoes the boost browsers add after compressing
+  limiter.connect(level).connect(ac.destination);
+  return limiter;
 }
-function stopPlayer() { player.pause(); markPlaying(null); }
-player.onended = () => markPlaying(null);
-function playSound(sound) {
-  const wasPlaying = playingId === sound.id;
-  stopPlayer();
+function decoded(sound) {
+  const key = `${sound.id}?v=${sound.clipStart}-${sound.clipEnd}`; // changes when the sound is edited
+  const audio = cache.get(key) ?? loadAudio('sounds', key);
+  cache.delete(key);
+  cache.set(key, audio); // most recently used last
+  audio.catch(() => cache.delete(key));
+  if (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value);
+  return audio;
+}
+function markPlaying() {
+  const ids = new Set(voices.map((v) => v.id));
+  document.querySelectorAll('[data-sound]').forEach((b) => b.classList.toggle('playing', ids.has(b.dataset.sound)));
+  $('stop-all').disabled = !voices.length;
+}
+function endVoice(voice) {
+  voices = voices.filter((v) => v !== voice);
+  voice.node?.stop();
+  markPlaying();
+}
+const stopSounds = (id) => voices.filter((v) => !id || v.id === id).forEach(endVoice);
+
+async function playSound(sound) {
   if (ed) { stopSnip(); draw(); }
-  if (wasPlaying) return; // clicking a playing sound stops it
-  player.src = `/audio/sounds/${sound.id}?v=${sound.clipStart}-${sound.clipEnd}`; // new address after an edit
-  markPlaying(sound.id);
-  player.play().catch((err) => {
-    if (err.name === 'AbortError') return; // another sound was clicked
-    markPlaying(null);
+  const voice = { id: sound.id, node: null };
+  voices.push(voice);
+  if (voices.length > MAX_VOICES) endVoice(voices[0]);
+  markPlaying();
+  try {
+    const ac = audioCtx(), [buffer] = await Promise.all([decoded(sound), ac.resume()]);
+    if (!voices.includes(voice)) return; // stopped before it was ready
+    output ??= buildOutput(ac);
+    voice.node = new AudioBufferSourceNode(ac, { buffer });
+    voice.node.onended = () => endVoice(voice);
+    voice.node.connect(output);
+    voice.node.start();
+  } catch (err) {
+    endVoice(voice);
     say("Couldn't play that sound: " + err.message);
-  });
+  }
 }
 function soundButton(sound, className = '', text = sound.label) {
   const b = button(text, () => playSound(sound), { className });
@@ -158,7 +190,7 @@ const deletedText = (item, how) => (how === 'trash' ? `Moved "${item.label}" to 
 async function deleteSound(sound) {
   const how = await askDelete(sound.label, 'It will be removed from every profile.');
   if (!how) return;
-  if (playingId === sound.id) stopPlayer();
+  stopSounds(sound.id);
   if (await change('delete it', () => api('DELETE', deletePath('sounds', sound, how)))) say(deletedText(sound, how));
 }
 async function deleteRecording(recording) {
@@ -216,7 +248,7 @@ function render() {
     fillList('snip-list', soundsFrom(ed.recording).map(soundRow), 'None yet. Select a part of the waveform, name it, and save.');
     draw();
   }
-  markPlaying(playingId);
+  markPlaying();
 }
 
 // ---- Views: #board, #sounds, #recordings, #snip/<recording id>, #edit/<sound id> ----
@@ -243,7 +275,7 @@ async function route() {
   const editingSound = view === 'edit', name = editingSound ? 'snip' : $('view-' + view) ? view : 'board';
   document.querySelectorAll('main > section').forEach((s) => { s.hidden = s.id !== 'view-' + name; });
   document.querySelectorAll('nav a').forEach((a) => a.toggleAttribute('aria-current', a.hash === '#' + (editingSound ? 'sounds' : name === 'snip' ? 'recordings' : name)));
-  stopPlayer();
+  stopSounds();
   say(notice);
   notice = '';
   const { buffer: ready, select, message } = handoff && handoff.id === id ? handoff : {};
@@ -341,7 +373,7 @@ $('record').onclick = async () => {
     release();
     return say('No audio was shared. Pick a Chrome tab and turn on "Also share tab audio".');
   }
-  stopPlayer();
+  stopSounds();
   if (ed) stopSnip();
   const chunks = [], startedAt = Date.now();
   const label = 'Recording ' + new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -375,7 +407,9 @@ addEventListener('beforeunload', (e) => { if (recorder || unsaved) e.preventDefa
 
 // ---- Controls ----
 $('profile').onchange = () => { editing = false; showProfile($('profile').value); };
-$('edit-board').onclick = () => { editing = !editing; renderBoard(); markPlaying(playingId); };
+$('stop-all').onclick = () => stopSounds();
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('delete-dialog').open) stopSounds(); });
+$('edit-board').onclick = () => { editing = !editing; renderBoard(); markPlaying(); };
 $('new-profile').onclick = async () => {
   const name = prompt('Profile name');
   if (!name?.trim()) return;
