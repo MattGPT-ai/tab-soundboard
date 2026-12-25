@@ -2,7 +2,7 @@
 <html lang="en" data-look="blocks">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Soundboard</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -18,7 +18,7 @@
   <button id="import">Import audio</button>
   <button id="record-other" hidden>Record another tab</button>
   <button id="record" class="primary">Record a tab</button>
-  <input id="file" type="file" accept="audio/*,video/webm,video/mp4" hidden>
+  <input id="file" type="file" accept="audio/*,video/*" hidden>
 </header>
 <p id="status" role="status"></p>
 
@@ -31,7 +31,7 @@
       <span id="profile-tools" class="row" hidden>
         <button id="rename-profile">Rename profile</button>
         <button id="delete-profile">Delete profile</button>
-        <span class="muted">Drag sounds to reorder them.</span>
+        <span class="muted desktop-only">Drag sounds to reorder them.</span>
       </span>
     </div>
     <div id="display" aria-hidden="true">
@@ -46,7 +46,9 @@
   </section>
 
   <section id="view-sounds" hidden><ul id="sound-list" class="list"></ul></section>
-  <section id="view-recordings" hidden><ul id="recording-list" class="list"></ul></section>
+  <section id="view-recordings" hidden>
+    <p class="phone-only muted">To capture a video's sound, start Screen Recording from Control Center, play the video, then stop. Tap Import audio and choose the screen recording from your photos.</p>
+    <ul id="recording-list" class="list"></ul></section>
 
   <section id="view-settings" hidden>
     <div class="setting">
@@ -84,7 +86,7 @@
         </div>
       </div>
     </div>
-    <p class="muted">Settings are remembered in this browser.</p>
+    <p class="muted desktop-only">Settings are remembered in this browser.</p>
   </section>
 
   <section id="view-snip" hidden>
@@ -142,10 +144,11 @@
         <button type="button" id="combine-cancel">Cancel</button>
         <button id="combine-save" class="primary">Save sound</button>
       </form>
-      <p class="muted">Split the sound into pieces, or add other sounds, then move, repeat or remove them. The sounds they came from stay as they are. <kbd>X</kbd> split, <kbd>⌘Z</kbd> undo.</p>
+      <p class="muted">Split the sound into pieces, or add other sounds, then move, repeat or remove them. The sounds they came from stay as they are. <span class="desktop-only"><kbd>X</kbd> split, <kbd>⌘Z</kbd> undo.</span></p>
     </div>
-    <p class="muted">Drag on the waveform to select. Drag an edge to adjust it. Click to move the playhead. Scroll to zoom, or sideways to pan.
-      <kbd>Space</kbd> play, <kbd>P</kbd> play selection, <kbd>I</kbd> set start, <kbd>O</kbd> set end, <kbd>S</kbd> change speed. Speed only affects listening here, not the saved sound.</p>
+    <p class="muted">Drag on the waveform to select. Drag an edge to adjust it. Click to move the playhead. Speed only affects listening here, not the saved sound.
+      <span class="desktop-only">Scroll to zoom, or sideways to pan.
+      <kbd>Space</kbd> play, <kbd>P</kbd> play selection, <kbd>I</kbd> set start, <kbd>O</kbd> set end, <kbd>S</kbd> change speed.</span></p>
     <div id="snip-sounds" data-for="snip">
       <h2>Sounds from this recording</h2>
       <ul id="snip-list" class="list"></ul>

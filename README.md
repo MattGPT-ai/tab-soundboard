@@ -57,6 +57,10 @@ To fix a sound, click **Edit** next to it in **Sounds**, or on a board in Edit m
 - To back up your library, copy the `data/` folder.
 - Only record audio you have the right to use, and check the terms of the site you record from.
 
+## iPhone app
+
+An early version is in [`ios/`](ios/README.md).
+
 ## Similar projects
 
 I looked for something that already did this. These come closest, going by their READMEs in December 2026:
