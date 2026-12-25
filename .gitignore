@@ -1,6 +1,6 @@
 # Your recordings, sounds and boards stay on your machine
 /sounds/
-/data/
+/data
 
 node_modules/
 .DS_Store
