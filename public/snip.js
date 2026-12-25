@@ -102,14 +102,23 @@ function playSelection() {
   if (wasSelection) { ed.head = ed.start; return draw(); }
   playSnip(ed.start, ed.end, 'play-selection', 'Stop');
 }
-function markStart() {
-  const t = headTime();
+const WRONG_ORDER = 'The end has to come after the start. Move the start first.';
+const clearOrderNote = () => { if ($('status').textContent === WRONG_ORDER) say(''); };
+// A start past the end begins a new selection, for the next sound. An end before the start is refused.
+function moveStart(t) {
   setRange(t, ed.end > t + MIN_CLIP ? ed.end : ed.buffer.duration);
+  clearOrderNote();
 }
-function markEnd() {
-  const t = headTime();
-  setRange(ed.start < t - MIN_CLIP ? ed.start : 0, t);
+function moveEnd(t) {
+  if (t <= ed.start) {
+    setRange(ed.start, ed.end); // puts a typed number back
+    return say(WRONG_ORDER);
+  }
+  setRange(ed.start, t);
+  clearOrderNote();
 }
+const markStart = () => moveStart(headTime());
+const markEnd = () => moveEnd(headTime());
 
 // ---- Zoom and pan ----
 function setView(from, to) {
@@ -185,19 +194,22 @@ function initSnip() {
     if (e.button) return;
     const t = timeAt(e), grab = (8 / wave.clientWidth) * (ed.to - ed.from);
     const toStart = Math.abs(t - ed.start), toEnd = Math.abs(t - ed.end);
-    // Holding an edge pins the other one; anywhere else starts a new selection.
-    const anchor = Math.min(toStart, toEnd) > grab ? t : toStart < toEnd ? ed.end : ed.start;
-    drag = { x: e.clientX, anchor, onEdge: anchor !== t, moved: false };
+    // Near an edge, move that edge; anywhere else starts a new selection.
+    const edge = Math.min(toStart, toEnd) > grab ? null : toStart < toEnd ? 'start' : 'end';
+    drag = { x: e.clientX, anchor: t, edge, moved: false };
     wave.setPointerCapture(e.pointerId);
   };
   wave.onpointermove = (e) => {
     if (!drag || (!drag.moved && Math.abs(e.clientX - drag.x) < 4)) return;
     drag.moved = true;
     const t = timeAt(e);
-    setRange(Math.min(t, drag.anchor), Math.max(t, drag.anchor));
+    // An edge stops at the other one, so they can't swap places.
+    if (drag.edge === 'start') setRange(Math.min(t, ed.end - MIN_CLIP), ed.end);
+    else if (drag.edge === 'end') setRange(ed.start, t);
+    else setRange(Math.min(t, drag.anchor), Math.max(t, drag.anchor));
   };
   wave.onpointerup = (e) => {
-    const wasClick = drag && !drag.moved && !drag.onEdge;
+    const wasClick = drag && !drag.moved && !drag.edge;
     drag = null;
     if (!wasClick) return;
     const playing = Boolean(source);
@@ -231,7 +243,8 @@ function initSnip() {
   $('zoom-out').onclick = () => zoom(2);
   $('zoom-selection').onclick = zoomToSelection;
   $('zoom-all').onclick = () => setView(0, ed.buffer.duration);
-  $('start').onchange = $('end').onchange = () => setRange(+$('start').value, +$('end').value);
+  $('start').onchange = () => moveStart(+$('start').value);
+  $('end').onchange = () => moveEnd(+$('end').value);
   // After a mouse click, give the keys back to the shortcuts below.
   $('view-snip').addEventListener('click', (e) => { if (e.detail) e.target.closest('button')?.blur(); });
 
