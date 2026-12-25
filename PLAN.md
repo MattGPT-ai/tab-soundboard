@@ -43,7 +43,7 @@ The board has three layers. Each one only points at the layer before it, so noth
 ## 6. Fewer steps to record
 
 - Chrome always makes you choose the tab: a page can't preselect one or skip the chooser. So the chooser opens on the tab list, and the chosen tab stays connected for later recordings.
-- Skipping the chooser the first time too would take a Chrome extension.
+- The extension skips the chooser. Clicking its icon gives it the current tab's audio, which it passes to the soundboard page; the page records it as usual.
 
 ## 7. Looks
 

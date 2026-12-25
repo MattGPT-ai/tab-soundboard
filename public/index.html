@@ -69,6 +69,20 @@
       <input id="max-voices" type="number" min="2" max="20" step="1">
       <p class="muted">From 2 to 20. One more than this stops the oldest.</p>
     </div>
+    <div class="setting" id="extension-setting">
+      <span><strong>Record from any tab</strong></span>
+      <div>
+        <p id="extension-on">The Chrome extension is installed. On the tab you want, click its icon or press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>R</kbd> to start, and again to stop.</p>
+        <div id="extension-off">
+          <p>Add the Chrome extension to start and stop recording from the video's own tab, without choosing it from a list:</p>
+          <ol>
+            <li>Open <code>chrome://extensions</code> and turn on <strong>Developer mode</strong>.</li>
+            <li>Click <strong>Load unpacked</strong> and choose the <code>extension</code> folder inside the soundboard's folder.</li>
+            <li>Pin it from the puzzle-piece menu, then reload this page.</li>
+          </ol>
+        </div>
+      </div>
+    </div>
     <p class="muted">Settings are remembered in this browser.</p>
   </section>
 

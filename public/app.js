@@ -476,27 +476,56 @@ async function record(another) {
   if (unsaved && !confirm('The last recording was not saved. Discard it?')) return;
   const again = shared && !another;
   if (!again && !await chooseTab()) return;
+  startRecording(shared);
+  say(again
+    ? 'Recording the same tab. Switch to it and press play, then come back and click Stop recording.'
+    : 'Recording. Let the video play as long as you like, then come back and click Stop recording. You can snip out the parts you want afterwards.');
+}
+// `done` runs once recording ends, before saving. The label defaults to the date and time.
+function startRecording(stream, name, done = () => {}) {
   stopSounds();
   if (ed) stopSnip();
   const chunks = [], startedAt = Date.now();
-  const label = 'Recording ' + new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const label = name || 'Recording ' + new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const tick = () => { $('record').textContent = `Stop recording ${clock((Date.now() - startedAt) / 1000)}`; };
   const timer = setInterval(tick, 500);
-  recorder = new MediaRecorder(shared, { audioBitsPerSecond: 256000 });
+  recorder = new MediaRecorder(stream, { audioBitsPerSecond: 256000 });
   recorder.ondataavailable = (e) => chunks.push(e.data);
   recorder.onstop = () => {
     clearInterval(timer);
     recorder = null;
     showRecordButtons();
-    saveRecording(new Blob(chunks), label, 'webm', (Date.now() - startedAt) / 1000);
+    done();
+    saveRecording(new Blob(chunks), label, 'webm', (Date.now() - startedAt) / 1000).then(() => report(unsaved ? 'idle' : 'saved'));
   };
   recorder.start(1000);
   showRecordButtons();
   tick();
-  say(again
-    ? 'Recording the same tab. Switch to it and press play, then come back and click Stop recording.'
-    : 'Recording. Let the video play as long as you like, then come back and click Stop recording. You can snip out the parts you want afterwards.');
+  report('recording');
 }
+
+// Used by the Chrome extension in extension/, which hands over a tab's audio without the chooser.
+const report = (state) => window.postMessage({ tabRecorder: state }, location.origin);
+window.tabRecorder = {
+  state: () => (recorder ? 'recording' : unsaved ? 'unsaved' : 'idle'),
+  stop() { recorder?.stop(); },
+  // Resolves to a problem to show, or nothing if recording started.
+  async start(streamId, title) {
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: streamId } } });
+    } catch (err) { return `Couldn't record this tab: ${err.message}`; }
+    const [track] = stream.getAudioTracks();
+    if (recorder) { track.stop(); return 'Already recording'; }
+    // Capturing this way silences the tab, so play its sound from here.
+    const speakers = new AudioContext();
+    speakers.createMediaStreamSource(stream).connect(speakers.destination);
+    speakers.resume();
+    startRecording(stream, title?.replace(/ - YouTube$/, '').trim(), () => { track.stop(); speakers.close(); });
+    track.onended = () => { if (recorder?.stream === stream && recorder.state === 'recording') recorder.stop(); };
+    say(`Recording "${title}". Click the extension's icon again to stop.`);
+  },
+};
 $('record').onclick = () => record(false);
 $('record-other').onclick = () => record(true);
 

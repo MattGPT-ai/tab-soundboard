@@ -35,6 +35,16 @@ Then open <http://localhost:4444> in Chrome. Set `PORT` to use another port, or 
 5. To capture more from that tab, click **Record same tab**. It starts right away, without choosing the tab again.
 6. Go to **Board** and click sounds to play them. Up to 5 can overlap, including the same one pressed repeatedly. **Stop all** or `Esc` silences everything. In **Settings** you can change that limit, have each press replace the last sound instead, or choose a different look.
 
+### Record without leaving the video
+
+Chrome makes a web page ask which tab to record. The small extension in `extension/` skips that: click its icon on the video's tab to start, and again to stop. You never leave the video, and the recording is named after it.
+
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Click **Load unpacked** and choose the `extension` folder.
+3. Pin it from the puzzle-piece menu, and reload the soundboard if it was open.
+
+The shortcut is `Alt+Shift+R`. The extension only gets access to a tab when you click it, and expects the soundboard on port 4444.
+
 Keys while snipping: `Space` play or pause, `P` play the selection, `I` set the start, `O` set the end.
 
 To fix a sound, click **Edit** next to it in **Sounds**, or on a board in Edit mode. When you're done with a recording, delete it: you can move it to the Trash or delete it permanently.

@@ -46,10 +46,13 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: 1
 
 .setting { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 4px 16px; align-items: center; justify-items: start; padding: 16px 0; border-bottom: 1px solid var(--line); }
 .setting label { font-weight: 600; }
-.setting p { grid-column: 2; margin: 0; }
+.setting > p { grid-column: 2; }
+.setting p { margin: 0; }
+.setting ol { margin: 8px 0 0; padding-left: 22px; line-height: 1.6; }
+html:not([data-extension]) #extension-on, [data-extension] #extension-off { display: none; }
 @media (max-width: 600px) {
   .setting { grid-template-columns: minmax(0, 1fr); }
-  .setting p { grid-column: 1; }
+  .setting > p { grid-column: 1; }
 }
 
 #wave, #overview { outline: 0 solid var(--range); display: block; width: 100%; touch-action: none; background: var(--card); border-radius: 8px; }

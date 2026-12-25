@@ -1,6 +1,6 @@
 {
   "name": "tab-soundboard",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "description": "Record a browser tab, snip out the good bits, and play them from a soundboard. Runs locally with no dependencies.",
   "license": "MIT",
