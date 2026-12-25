@@ -200,12 +200,28 @@ function soundButton(sound, className = '', text = sound.label) {
 }
 
 // ---- Profiles ----
-const ALL = 'all';
+const ALL = 'all', NEW = 'new';
 const currentProfile = () => library.profiles.find((p) => p.id === $('profile').value);
-function fillProfiles(select, extra) {
+function fillProfiles(select, ...extra) {
   const wanted = select.value || localStorage.getItem('profile');
-  select.replaceChildren(...library.profiles.map((p) => new Option(p.name, p.id)), extra);
+  select.replaceChildren(...library.profiles.map((p) => new Option(p.name, p.id)), ...extra);
   select.value = [...select.options].some((o) => o.value === wanted) ? wanted : select.options[0].value;
+}
+async function createProfile() {
+  const name = prompt('Profile name');
+  return name?.trim() ? change('create the profile', () => api('POST', 'profiles', { name })) : null;
+}
+// Where to add a sound that is being saved: a profile, none, or one made on the spot
+function fillAddTo(select) {
+  fillProfiles(select, new Option('No profile', ALL), new Option('New profile…', NEW));
+  const choose = (id) => { select.value = select.dataset.chosen = id; };
+  choose(select.value);
+  select.onchange = async () => {
+    if (select.value !== NEW) return choose(select.value);
+    choose(select.dataset.chosen); // in case it is cancelled
+    const profile = await createProfile();
+    if (profile) choose(profile.id);
+  };
 }
 function showProfile(id) {
   localStorage.setItem('profile', id);
@@ -357,7 +373,7 @@ function fillList(id, rows, empty) {
 
 function render() {
   fillProfiles($('profile'), new Option('All sounds', ALL));
-  fillProfiles($('snip-profile'), new Option('No profile', ALL));
+  fillAddTo($('snip-profile'));
   renderBoard();
   fillList('sound-list', library.sounds.map(soundRow), 'No sounds yet.');
   fillList('recording-list', library.recordings.map(recordingRow).reverse(), 'No recordings yet.');
@@ -597,9 +613,7 @@ $('stop-all').onclick = () => stopSounds();
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('delete-dialog').open) stopSounds(); });
 $('edit-board').onclick = () => { editing = !editing; renderBoard(); markPlaying(); };
 $('new-profile').onclick = async () => {
-  const name = prompt('Profile name');
-  if (!name?.trim()) return;
-  const profile = await change('create the profile', () => api('POST', 'profiles', { name }));
+  const profile = await createProfile();
   if (profile) { editing = true; showProfile(profile.id); }
 };
 $('rename-profile').onclick = () => {
