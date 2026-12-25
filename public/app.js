@@ -274,7 +274,7 @@ async function deleteSound(sound) {
   if (await change('delete it', () => api('DELETE', deletePath('sounds', sound, how)))) say(deletedText(sound, how));
 }
 async function deleteRecording(recording) {
-  const how = await askDelete(recording.label, 'Sounds you made from it are kept, and you can still edit them.');
+  const how = await askDelete(recording.label, 'Sounds you made from it are kept, each with up to 5 seconds of extra audio on both sides so you can still edit them.');
   if (!how) return;
   const older = soundsFrom(recording).filter((s) => !isEditable(s));
   if (older.length) {
@@ -363,7 +363,7 @@ async function route() {
   const open = !editingSound && ed?.recording && ed.recording.id === id ? ed.buffer : null;
   if (name !== 'snip') return closeSnip();
   $('snip-form').hidden = $('snip-sounds').hidden = $('rename-recording').hidden = $('delete-recording').hidden = editingSound;
-  $('edit-form').hidden = !editingSound;
+  $('edit-form').hidden = $('edit-note').hidden = !editingSound;
   if (editingSound) return openSound(id, turn);
 
   const recording = library.recordings.find((r) => r.id === id);
@@ -412,6 +412,10 @@ async function openSound(id, turn) {
   $('view-snip').hidden = false;
   $('snip-title').textContent = `Edit "${sound.label}"`;
   $('edit-label').value = sound.label;
+  const hasExtra = buffer.duration - (sound.clipEnd - sound.clipStart) > 0.05;
+  $('edit-note').textContent = hasExtra
+    ? "This is the sound's own copy, not the recording. It has up to 5 seconds extra on each side, so you can make the sound longer."
+    : "This is the sound's own copy. There is no extra audio around it, so you can only make it shorter.";
   openSnip({ sound }, buffer, { start: sound.clipStart, end: sound.clipEnd });
   say('');
 }
