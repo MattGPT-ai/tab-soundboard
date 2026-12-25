@@ -5,6 +5,8 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { pipeline } = require('node:stream/promises');
 const { Transform } = require('node:stream');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
 
 const MAX_AUDIO = 2 * 1024 ** 3;
 const MAX_SOUND = 512 * 1024 ** 2;
@@ -31,6 +33,13 @@ function seconds(value) {
 function fileName(label, id, ext) {
   const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
   return `${slug || 'audio'}-${id}.${ext}`;
+}
+
+// The command that moves files to the system trash, or null if there isn't one.
+function systemTrash() {
+  const command = process.platform === 'darwin' ? ['/usr/bin/trash'] : ['/usr/bin/gio', 'trash'];
+  if (process.platform === 'win32' || !fs.existsSync(command[0])) return null;
+  return (files) => promisify(execFile)(command[0], [...command.slice(1), ...files]);
 }
 
 // Cut a range out of a WAV made by the page (16-bit PCM with a plain 44-byte header).
@@ -125,7 +134,7 @@ function json(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
-function createServer({ dataDir, legacyDir }) {
+function createServer({ dataDir, legacyDir, trash = systemTrash() }) {
   const { dirs, load, store } = openLibrary(dataDir, legacyDir);
 
   function find(list, id) {
@@ -134,8 +143,20 @@ function createServer({ dataDir, legacyDir }) {
     return item;
   }
 
+  // Remove audio files, either to the system trash or for good.
+  async function discard(files, query) {
+    const existing = files.filter((file) => fs.existsSync(file));
+    if (query.get('trash') !== '1') return existing.forEach((file) => fs.rmSync(file));
+    if (!trash) throw fail(400, 'There is no trash on this system');
+    if (!existing.length) return;
+    try { await trash(existing); } catch (err) {
+      console.error(err);
+      throw fail(500, 'The files could not be moved to the trash');
+    }
+  }
+
   const api = {
-    'GET library': () => load(),
+    'GET library': () => ({ ...load(), canTrash: Boolean(trash) }),
 
     async 'POST recordings'({ req, query }) {
       const id = newId();
@@ -160,13 +181,14 @@ function createServer({ dataDir, legacyDir }) {
       store(library);
       return recording;
     },
-    'DELETE recordings'({ id }) { // sounds made from it are kept
+    async 'DELETE recordings'({ id, query }) { // sounds made from it are kept
+      const { file } = find(load().recordings, id);
+      await discard([path.join(dirs.recordings, file)], query);
       const library = load();
       const recording = find(library.recordings, id);
       library.recordings = library.recordings.filter((r) => r !== recording);
       library.sounds.forEach((s) => { if (s.recordingId === id) s.recordingId = null; });
       store(library);
-      fs.rmSync(path.join(dirs.recordings, recording.file), { force: true });
       return recording;
     },
 
@@ -222,13 +244,14 @@ function createServer({ dataDir, legacyDir }) {
       store(library);
       return sound;
     },
-    'DELETE sounds'({ id }) {
+    async 'DELETE sounds'({ id, query }) {
+      const { file } = find(load().sounds, id);
+      await discard([path.join(dirs.sounds, file), path.join(dirs.editable, file)], query);
       const library = load();
       const sound = find(library.sounds, id);
       library.sounds = library.sounds.filter((s) => s !== sound);
       library.profiles.forEach((p) => { p.soundIds = p.soundIds.filter((x) => x !== id); });
       store(library);
-      for (const dir of [dirs.sounds, dirs.editable]) fs.rmSync(path.join(dir, sound.file), { force: true });
       return sound;
     },
 

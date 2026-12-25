@@ -23,6 +23,7 @@ button { background: var(--card); color: inherit; cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: .5; cursor: default; }
 .primary { background: var(--accent); border-color: var(--accent); color: light-dark(#fff, #111); }
+.danger { color: light-dark(#c62a2f, #ff8b8f); }
 .recording { background: #c62a2f; border-color: #c62a2f; color: #fff; }
 input[type=number] { width: 110px; }
 kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: 13px ui-monospace, monospace; }
@@ -44,3 +45,6 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: 1
 #wave { height: 170px; cursor: crosshair; }
 #overview { height: 36px; margin: 6px 0 14px; cursor: grab; }
 #snip-label, #edit-label { flex: 1; min-width: 200px; }
+
+dialog { border: 1px solid var(--line); border-radius: 12px; padding: 20px; width: min(480px, calc(100vw - 32px)); }
+dialog::backdrop { background: rgb(0 0 0 / .5); }

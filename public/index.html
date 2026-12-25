@@ -41,7 +41,8 @@
   <section id="view-recordings" hidden><ul id="recording-list" class="list"></ul></section>
 
   <section id="view-snip" hidden>
-    <div class="row bar"><h1 id="snip-title"></h1><span id="snip-time" class="muted"></span></div>
+    <div class="row bar"><h1 id="snip-title"></h1><span id="snip-time" class="muted"></span>
+      <button id="delete-recording" class="spacer">Delete recording</button></div>
     <canvas id="wave" aria-label="Waveform"></canvas>
     <canvas id="overview" aria-label="Whole recording"></canvas>
     <div class="row bar">
@@ -78,6 +79,18 @@
     </div>
   </section>
 </main>
+
+<dialog id="delete-dialog" aria-labelledby="delete-title">
+  <form method="dialog">
+    <h1 id="delete-title"></h1>
+    <p id="delete-text"></p>
+    <div class="row">
+      <button value="">Cancel</button>
+      <button value="forever" class="danger spacer">Delete permanently</button>
+      <button value="trash" id="delete-trash" class="primary" autofocus>Move to Trash</button>
+    </div>
+  </form>
+</dialog>
 <script src="snip.js"></script>
 <script src="app.js" onerror="document.getElementById('status').textContent = 'The app was updated. Stop the server and run node server.js again, then reload.'"></script>
 </body>

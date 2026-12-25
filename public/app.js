@@ -142,25 +142,42 @@ function renameRecording(item) {
   const label = prompt('New name', item.label);
   if (label?.trim()) change('rename it', () => api('PATCH', 'recordings/' + item.id, { label }));
 }
-function deleteSound(sound) {
-  if (!confirm(`Delete "${sound.label}"? It will be removed from every profile.`)) return;
+// Resolves to 'trash', 'forever' or '' (cancelled)
+function askDelete(label, text) {
+  const dialog = $('delete-dialog');
+  $('delete-title').textContent = `Delete "${label}"?`;
+  $('delete-text').textContent = text;
+  $('delete-trash').hidden = !library.canTrash;
+  dialog.returnValue = '';
+  dialog.showModal();
+  return new Promise((resolve) => { dialog.onclose = () => resolve(dialog.returnValue); });
+}
+const deletePath = (kind, item, how) => `${kind}/${item.id}${how === 'trash' ? '?trash=1' : ''}`;
+const deletedText = (item, how) => (how === 'trash' ? `Moved "${item.label}" to the Trash.` : `Deleted "${item.label}".`);
+
+async function deleteSound(sound) {
+  const how = await askDelete(sound.label, 'It will be removed from every profile.');
+  if (!how) return;
   if (playingId === sound.id) stopPlayer();
-  change('delete it', () => api('DELETE', 'sounds/' + sound.id));
+  if (await change('delete it', () => api('DELETE', deletePath('sounds', sound, how)))) say(deletedText(sound, how));
 }
 async function deleteRecording(recording) {
-  if (!confirm(`Delete the recording "${recording.label}"? Sounds you made from it are kept, and you can still edit them.`)) return;
+  const how = await askDelete(recording.label, 'Sounds you made from it are kept, and you can still edit them.');
+  if (!how) return;
   const older = soundsFrom(recording).filter((s) => !isEditable(s));
   if (older.length) {
     say('Keeping a little extra audio for its sounds…');
     try {
-      const buffer = await loadAudio('recordings', recording.id);
+      const buffer = ed?.recording?.id === recording.id ? ed.buffer : await loadAudio('recordings', recording.id);
       for (const sound of older) await addExtra(sound, buffer);
     } catch (err) {
       say('');
       if (!confirm(`Couldn't keep extra audio for the sounds from this recording (${err.message}). Delete it anyway? You won't be able to make those sounds longer.`)) return;
     }
   }
-  if (await change('delete it', () => api('DELETE', 'recordings/' + recording.id))) say('');
+  if (!await change('delete it', () => api('DELETE', deletePath('recordings', recording, how)))) return;
+  if (ed?.recording?.id === recording.id) leaveEditor('recordings', deletedText(recording, how));
+  else say(deletedText(recording, how));
 }
 function soundRow(sound) {
   const recording = library.recordings.find((r) => r.id === sound.recordingId);
@@ -233,7 +250,7 @@ async function route() {
   handoff = null;
   const open = !editingSound && ed?.recording && ed.recording.id === id ? ed.buffer : null;
   if (name !== 'snip') return closeSnip();
-  $('snip-form').hidden = $('snip-sounds').hidden = editingSound;
+  $('snip-form').hidden = $('snip-sounds').hidden = $('delete-recording').hidden = editingSound;
   $('edit-form').hidden = !editingSound;
   if (editingSound) return openSound(id, turn);
 
@@ -402,7 +419,11 @@ $('edit-form').onsubmit = async (e) => {
   if (saved && ed?.sound === sound) leaveEditor(cameFrom, `Saved "${saved.label}".`);
 };
 $('edit-cancel').onclick = () => leaveEditor(cameFrom);
+$('delete-recording').onclick = () => deleteRecording(ed.recording);
 
 initSnip();
 addEventListener('hashchange', route);
-change('load your library', () => true).then((loaded) => { if (loaded) route(); });
+change('load your library', () => true).then((loaded) => {
+  if (loaded && library.canTrash === undefined) say('The app was updated. Stop the server and run node server.js again, then reload.');
+  else if (loaded) route();
+});

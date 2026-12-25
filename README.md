@@ -36,7 +36,7 @@ Then open <http://localhost:4444> in Chrome. Set `PORT` to use another port, or 
 
 Keys while snipping: `Space` play or pause, `P` play the selection, `I` set the start, `O` set the end.
 
-To fix a sound, click **Edit** next to it in **Sounds**, or on a board in Edit mode.
+To fix a sound, click **Edit** next to it in **Sounds**, or on a board in Edit mode. When you're done with a recording, delete it: you can move it to the Trash or delete it permanently.
 
 **Good to know**
 

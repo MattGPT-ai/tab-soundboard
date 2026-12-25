@@ -6,7 +6,7 @@ const path = require('node:path');
 const http = require('node:http');
 const { createServer } = require('../server.js');
 
-async function start(t, { legacy } = {}) {
+async function start(t, { legacy, trash } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'soundboard-'));
   const dataDir = path.join(root, 'data'), legacyDir = path.join(root, 'sounds');
   if (legacy) {
@@ -15,7 +15,7 @@ async function start(t, { legacy } = {}) {
     legacy.forEach((s) => fs.writeFileSync(path.join(legacyDir, s.file), 'RIFFold'));
   }
   const open = async () => {
-    const server = createServer({ dataDir, legacyDir });
+    const server = createServer({ dataDir, legacyDir, trash });
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     return server;
   };
@@ -125,4 +125,26 @@ test('older sounds become editable without changing', async (t) => {
   assert.deepEqual(await bytes(s.url('/audio/sounds/abc')), before);
   assert.equal((await s.call('PATCH', '/api/sounds/abc', { clipStart: 1, clipEnd: 3 })).status, 200);
   assert.deepEqual(await bytes(s.url('/audio/sounds/abc')), wav(100, 300));
+});
+
+test('deleting can use the trash, and a failed trash changes nothing', async (t) => {
+  const trashed = [];
+  let broken = false;
+  const s = await start(t, { trash: async (files) => {
+    if (broken) throw new Error('expected by this test');
+    files.forEach((f) => { trashed.push(path.basename(path.dirname(f))); fs.rmSync(f); });
+  } });
+  const add = async () => (await s.call('POST', '/api/sounds?label=A', audio)).data.id;
+  const count = async () => (await s.call('GET', '/api/library')).data.sounds.length;
+  assert.equal((await s.call('DELETE', `/api/sounds/${await add()}?trash=1`)).status, 200);
+  assert.deepEqual(trashed, ['sounds', 'editable']);
+  const id = await add();
+  broken = true;
+  t.mock.method(console, 'error', () => {});
+  assert.equal((await s.call('DELETE', `/api/sounds/${id}?trash=1`)).status, 500);
+  assert.equal(await count(), 1);
+  assert.equal((await s.call('DELETE', `/api/sounds/${id}`)).status, 200); // for good
+  assert.equal(await count(), 0);
+  assert.deepEqual(fs.readdirSync(path.join(s.dataDir, 'editable')), []);
+  assert.equal(trashed.length, 2);
 });

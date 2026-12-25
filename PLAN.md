@@ -31,6 +31,7 @@ The board has three layers. Each one only points at the layer before it, so noth
 - Each sound also keeps up to 5 s of audio on both sides of the cut, so either end can move in or out.
 - Saving an edit updates the sound on every profile.
 - Sounds from before this feature get their extra audio when first edited, or when their recording is deleted.
+- Deleting a recording or sound offers the system Trash or permanent deletion.
 
 ## Storage
 
