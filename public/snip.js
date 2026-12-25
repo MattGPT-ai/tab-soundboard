@@ -24,17 +24,23 @@ function computePeaks(buffer) {
 function openSnip(item, buffer, select) {
   closeSnip();
   const peaks = computePeaks(buffer), total = buffer.duration;
-  const toTime = (p) => (p * PEAK_SIZE) / buffer.sampleRate;
-  const first = peaks.findIndex((v) => v > 0.01), last = peaks.findLastIndex((v) => v > 0.01);
   let max = 0;
   for (const v of peaks) if (v > max) max = v;
   ed = { ...item, buffer, peaks, max: max || 1, start: 0, end: total, head: 0, from: 0, to: total };
+  return resetSnip(select);
+}
+// Back to how the editor looks when it opens.
+function resetSnip(select) {
+  stopSnip();
+  const { buffer, peaks } = ed, total = buffer.duration;
+  const toTime = (p) => (p * PEAK_SIZE) / buffer.sampleRate;
+  const first = peaks.findIndex((v) => v > 0.01), last = peaks.findLastIndex((v) => v > 0.01);
   if (select) setRange(select.start, select.end);
   else if (first >= 0) setRange(toTime(first), toTime(last + 1)); // skip silence at the ends
   else setRange(0, total);
   ed.head = ed.start;
-  if (select && item.recording) zoomToSelection();
-  draw();
+  if (select && ed.recording) zoomToSelection();
+  else setView(0, total);
   return first >= 0; // false when the recording is silent
 }
 function closeSnip() {

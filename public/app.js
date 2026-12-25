@@ -362,7 +362,7 @@ async function route() {
   handoff = null;
   const open = !editingSound && ed?.recording && ed.recording.id === id ? ed.buffer : null;
   if (name !== 'snip') return closeSnip();
-  $('snip-form').hidden = $('snip-sounds').hidden = $('rename-recording').hidden = $('delete-recording').hidden = editingSound;
+  $('snip-form').hidden = $('snip-sounds').hidden = $('rename-recording').hidden = $('delete-recording').hidden = $('clear-snip').hidden = editingSound;
   $('edit-form').hidden = $('edit-note').hidden = !editingSound;
   if (editingSound) return openSound(id, turn);
 
@@ -578,6 +578,13 @@ $('snip-form').onsubmit = async (e) => {
   $('snip-label').value = '';
   $('snip-label').blur(); // so the shortcuts work for the next snip
   say(`Saved "${sound.label}". Select another part to make the next one.`);
+};
+
+// Forget the selection, zoom and name. Saved sounds stay.
+$('clear-snip').onclick = () => {
+  resetSnip();
+  $('snip-label').value = '';
+  clearOrderNote();
 };
 
 $('edit-form').onsubmit = async (e) => {
