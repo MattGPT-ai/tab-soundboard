@@ -136,9 +136,8 @@ function paint(canvas, from, to) {
   const g = canvas.getContext('2d'), rate = ed.buffer.sampleRate;
   const x = (t) => ((t - from) / (to - from)) * w;
   const styles = getComputedStyle(document.documentElement);
-  const accent = getComputedStyle($('record')).backgroundColor;
 
-  g.fillStyle = accent; // ranges already saved as sounds
+  g.fillStyle = getComputedStyle(canvas).outlineColor; // ranges already saved as sounds
   g.globalAlpha = 0.18;
   for (const s of ed.recording ? soundsFrom(ed.recording) : []) g.fillRect(x(s.start), 0, Math.max(1, x(s.end) - x(s.start)), h);
 

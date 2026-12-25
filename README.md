@@ -33,7 +33,7 @@ Then open <http://localhost:4444> in Chrome. Set `PORT` to use another port, or 
 3. Let it play, then come back and click **Stop recording**. The recording is saved and opens for snipping.
 4. Select a part, name it, and click **Save sound**. Repeat for as many as you want.
 5. To capture more from that tab, click **Record same tab**. It starts right away, without choosing the tab again.
-6. Go to **Board** and click sounds to play them. Up to 5 can overlap, including the same one pressed repeatedly. **Stop all** or `Esc` silences everything. In **Settings** you can change that limit, or have each press replace the last sound instead.
+6. Go to **Board** and click sounds to play them. Up to 5 can overlap, including the same one pressed repeatedly. **Stop all** or `Esc` silences everything. In **Settings** you can change that limit, have each press replace the last sound instead, or choose a different look.
 
 Keys while snipping: `Space` play or pause, `P` play the selection, `I` set the start, `O` set the end.
 
@@ -66,4 +66,4 @@ Run `npm test` for the server tests. [PLAN.md](PLAN.md) covers the design and wh
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The bundled fonts in `public/fonts` are under the SIL Open Font License.

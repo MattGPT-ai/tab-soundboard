@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-look="blocks">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -44,6 +44,13 @@
   <section id="view-recordings" hidden><ul id="recording-list" class="list"></ul></section>
 
   <section id="view-settings" hidden>
+    <div class="setting">
+      <label for="look">Look</label>
+      <select id="look">
+        <option value="blocks">Colour blocks</option>
+        <option value="classic">Classic</option>
+      </select>
+    </div>
     <div class="setting">
       <label for="press-mode">Pressing a sound</label>
       <select id="press-mode">

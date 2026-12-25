@@ -21,9 +21,10 @@ const isEditable = (sound) => typeof sound.clipEnd === 'number';
 const lengthOf = (s) => (isEditable(s) ? s.clipEnd - s.clipStart : s.end === null ? null : s.end - s.start);
 
 // ---- Settings, remembered in this browser ----
-const settings = { pressMode: localStorage.getItem('press-mode') ?? 'overlap', maxVoices: 5 }; // press-mode: an older key
+const settings = { pressMode: localStorage.getItem('press-mode') ?? 'overlap', maxVoices: 5, look: 'blocks' }; // press-mode: an older key
 try { Object.assign(settings, JSON.parse(localStorage.getItem('settings'))); } catch { /* keep the defaults */ }
 function applySettings() {
+  document.documentElement.dataset.look = $('look').value = settings.look;
   $('press-mode').value = settings.pressMode;
   $('max-voices').value = settings.maxVoices;
   $('max-voices-setting').hidden = settings.pressMode === 'single';
@@ -33,6 +34,7 @@ function setSetting(name, value) {
   localStorage.setItem('settings', JSON.stringify(settings));
   applySettings();
 }
+$('look').onchange = () => { setSetting('look', $('look').value); render(); };
 $('press-mode').onchange = () => setSetting('pressMode', $('press-mode').value);
 $('max-voices').onchange = () => setSetting('maxVoices', Math.round(clamp(+$('max-voices').value || 5, 2, 20)));
 applySettings();
@@ -86,8 +88,9 @@ function buildOutput(ac) {
   limiter.connect(level).connect(ac.destination);
   return limiter;
 }
+const versionOf = (sound) => `${sound.id}?v=${sound.clipStart}-${sound.clipEnd}`; // changes when the sound is edited
 function decoded(sound) {
-  const key = `${sound.id}?v=${sound.clipStart}-${sound.clipEnd}`; // changes when the sound is edited
+  const key = versionOf(sound);
   const audio = cache.get(key) ?? loadAudio('sounds', key);
   cache.delete(key);
   cache.set(key, audio); // most recently used last
@@ -99,6 +102,18 @@ function markPlaying() {
   const ids = new Set(voices.map((v) => v.id));
   document.querySelectorAll('[data-sound]').forEach((b) => b.classList.toggle('playing', ids.has(b.dataset.sound)));
   $('stop-all').disabled = !voices.length;
+  if (!following) followSounds();
+}
+// Keep each pad's --done (0 to 1) in step with the newest copy of its sound.
+let following = false;
+function followSounds() {
+  const playing = new Map(voices.filter((v) => v.node).map((v) => [v.id, v]));
+  document.querySelectorAll('.pad').forEach((pad) => {
+    const voice = playing.get(pad.dataset.sound);
+    pad.style.setProperty('--done', voice ? Math.min(1, (ctx.currentTime - voice.startedAt) / voice.node.buffer.duration) : 0);
+  });
+  following = voices.length > 0;
+  if (following) requestAnimationFrame(followSounds);
 }
 function endVoice(voice) {
   voices = voices.filter((v) => v !== voice);
@@ -122,10 +137,48 @@ async function playSound(sound) {
     voice.node.onended = () => endVoice(voice);
     voice.node.connect(output);
     voice.node.start();
+    voice.startedAt = ac.currentTime;
   } catch (err) {
     endVoice(voice);
     say("Couldn't play that sound: " + err.message);
   }
+}
+// A sound's waveform as an SVG path of upright bars, in a 100 x 40 box
+const shapes = new Map();
+async function shapeOf(sound, bars) {
+  const key = `${versionOf(sound)}/${bars}`;
+  if (!shapes.has(key)) {
+    const data = (await decoded(sound)).getChannelData(0), peaks = new Array(bars).fill(0);
+    for (let i = 0; i < data.length; i++) {
+      const bar = Math.floor((i / data.length) * bars), v = Math.abs(data[i]);
+      if (v > peaks[bar]) peaks[bar] = v;
+    }
+    const max = Math.max(...peaks) || 1;
+    shapes.set(key, peaks.map((v, i) => {
+      const h = Math.max(1, (v / max) * 18), x = ((i + 0.5) * 100) / bars;
+      return `M${x.toFixed(2)} ${(20 - h).toFixed(1)}V${(20 + h).toFixed(1)}`;
+    }).join(''));
+  }
+  return shapes.get(key);
+}
+function waveSvg() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 100 40');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.append(document.createElementNS('http://www.w3.org/2000/svg', 'path'));
+  return svg;
+}
+const PAD_COLORS = 6;
+function padFor(sound) {
+  const pad = soundButton(sound, 'pad', '');
+  pad.append(el('span', { className: 'pad-name', textContent: sound.label }));
+  pad.dataset.color = library.sounds.indexOf(sound) % PAD_COLORS;
+  if (settings.look === 'classic') return pad;
+  const wave = waveSvg(), length = lengthOf(sound);
+  pad.append(el('span', { className: 'pad-info' }, wave, length === null ? '' : `${length.toFixed(1)} s`), el('span', { className: 'pad-done' }));
+  shapeOf(sound, 24).then((d) => wave.firstChild.setAttribute('d', d), () => {}); // playing it will report the problem
+  return pad;
 }
 function soundButton(sound, className = '', text = sound.label) {
   const b = button(text, () => playSound(sound), { className });
@@ -163,7 +216,7 @@ function renderBoard() {
     setSounds(profile, ids);
   };
   $('grid').replaceChildren(...sounds.map((sound, i) => {
-    const cell = el('div', {}, soundButton(sound, 'pad'));
+    const cell = el('div', { className: 'cell' }, padFor(sound));
     if (canEdit) {
       cell.append(el('div', { className: 'tools' },
         button('←', () => move(i, -1), { disabled: i === 0, ariaLabel: `Move ${sound.label} earlier` }),

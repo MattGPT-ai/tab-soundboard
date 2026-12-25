@@ -45,6 +45,12 @@ The board has three layers. Each one only points at the layer before it, so noth
 - Chrome always makes you choose the tab: a page can't preselect one or skip the chooser. So the chooser opens on the tab list, and the chosen tab stays connected for later recordings.
 - Skipping the chooser the first time too would take a Chrome extension.
 
+## 7. Looks
+
+- A look is a set of CSS rules under `[data-look=...]`, chosen in Settings. The page structure is the same for all of them.
+- Pads carry their waveform, length and progress; each look decides what to show.
+- Fonts are bundled, so nothing loads from the internet.
+
 ## Storage
 
 Everything lives in `data/`, which is gitignored:

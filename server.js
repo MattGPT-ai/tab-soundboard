@@ -16,6 +16,7 @@ const PAGES = {
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/snip.js': ['snip.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/fonts/outfit.woff2': ['fonts/outfit.woff2', 'font/woff2'],
 };
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
