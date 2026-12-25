@@ -109,6 +109,7 @@ async function openCombine(sound, turn) {
     const pieces = await piecesOf(sound);
     if (turn !== routeCount) return false; // you moved on while it loaded
     draft = { id: sound.id, file: sound.file, label: sound.label, isNew: !sound.pieces, pieces, current: -1, undo: [] };
+    $('find-addable').value = '';
     $('combine-label').value = draft.isNew ? '' : sound.label;
   }
   const buffer = toBuffer(joinPieces(draft.pieces, rateOf()));
@@ -164,8 +165,10 @@ async function addSound(sound) {
 }
 function fillAddable() {
   const wanted = $('add-sound').value, sounds = library.sounds.filter((s) => s.id !== draft?.id || draft.isNew);
-  $('add-sound').replaceChildren(...sounds.map((s) => new Option(s.label, s.id)));
-  if (sounds.some((s) => s.id === wanted)) $('add-sound').value = wanted;
+  const query = $('find-addable').value, found = sounds.filter((s) => matches(s.label, query));
+  $('add-sound').replaceChildren(...(found.length ? found.map((s) => new Option(s.label, s.id)) : [new Option(noMatch(query), '')]));
+  $('add-sound').disabled = $('add-to-end').disabled = !found.length;
+  if (found.some((s) => s.id === wanted)) $('add-sound').value = wanted;
   $('add-form').hidden = !sounds.length;
 }
 function movePiece(i, to) {
@@ -221,6 +224,7 @@ function initCombine() {
   $('split').onclick = splitHere;
   $('remove-selection').onclick = removeSelection;
   $('undo-pieces').onclick = undoPieces;
+  $('find-addable').oninput = fillAddable;
   $('add-form').onsubmit = (e) => {
     e.preventDefault();
     const sound = library.sounds.find((s) => s.id === $('add-sound').value);

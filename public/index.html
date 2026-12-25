@@ -40,7 +40,10 @@
     </div>
     <div id="grid"></div>
     <div id="adder" hidden>
-      <h2>Add to this profile</h2>
+      <div class="row bar">
+        <h2>Add to this profile</h2>
+        <input id="find-available" type="search" placeholder="Find a sound" aria-label="Find a sound to add">
+      </div>
       <div id="available" class="row"></div>
     </div>
   </section>
@@ -135,8 +138,9 @@
       <h2>Pieces, in the order they play</h2>
       <ul id="piece-list" class="list"></ul>
       <form id="add-form" class="row bar">
+        <input id="find-addable" type="search" placeholder="Find a sound" aria-label="Find a sound to add">
         <select id="add-sound" aria-label="Sound to add"></select>
-        <button>Add to the end</button>
+        <button id="add-to-end">Add to the end</button>
       </form>
       <form id="combine-form" class="row bar" novalidate>
         <input id="combine-label" aria-label="Sound name" maxlength="100">

@@ -14,6 +14,8 @@ function clock(t, digits = 0) {
   const rounded = Number(t.toFixed(digits)), m = Math.floor(rounded / 60);
   return `${m}:${(rounded - m * 60).toFixed(digits).padStart(digits ? digits + 3 : 2, '0')}`;
 }
+const matches = (text, query) => text.toLowerCase().includes(query.trim().toLowerCase());
+const noMatch = (query) => `No sounds match "${query.trim()}".`;
 const soundsFrom = (recording) => library.sounds.filter((s) => s.recordingId === recording.id && s.end !== null);
 
 const EXTRA = 5; // seconds kept on each side of a sound, so it can be re-trimmed later
@@ -270,11 +272,14 @@ function renderBoard() {
       ? 'This profile is empty. Click Edit to add sounds.'
       : 'No sounds yet. Click Record a tab to capture some audio, then snip sounds out of it.' }));
   }
-  if (canEdit) {
-    const others = library.sounds.filter((s) => !profile.soundIds.includes(s.id));
-    $('available').replaceChildren(...others.map((s) => button('+ ' + s.label, () => setSounds(profile, [...profile.soundIds, s.id]))));
-    if (!others.length) $('available').append(el('span', { className: 'muted', textContent: 'Every sound is already on this profile.' }));
-  }
+  if (canEdit) renderAvailable();
+}
+function renderAvailable() {
+  const profile = currentProfile(), query = $('find-available').value;
+  const others = library.sounds.filter((s) => !profile.soundIds.includes(s.id)), found = others.filter((s) => matches(s.label, query));
+  $('find-available').hidden = !others.length;
+  $('available').replaceChildren(...found.map((s) => button('+ ' + s.label, () => setSounds(profile, [...profile.soundIds, s.id]))));
+  if (!found.length) $('available').append(el('span', { className: 'muted', textContent: others.length ? noMatch(query) : 'Every sound is already on this profile.' }));
 }
 
 // Drag to reorder: the other items make room as one moves. `done` gets the items in their new order,
@@ -647,7 +652,8 @@ addEventListener('beforeunload', (e) => { if (recorder || unsaved || isUnsaved()
 $('profile').onchange = () => { editing = false; showProfile($('profile').value); };
 $('stop-all').onclick = () => stopSounds();
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('delete-dialog').open) stopSounds(); });
-$('edit-board').onclick = () => { editing = !editing; renderBoard(); markPlaying(); };
+$('find-available').oninput = renderAvailable;
+$('edit-board').onclick = () => { editing = !editing; $('find-available').value = ''; renderBoard(); markPlaying(); };
 $('new-profile').onclick = async () => {
   const profile = await createProfile();
   if (profile) { editing = true; showProfile(profile.id); }

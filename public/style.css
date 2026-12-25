@@ -29,6 +29,9 @@ button:disabled { opacity: .5; cursor: default; }
 .recording { background: #c62a2f; border-color: #c62a2f; color: #fff; }
 input[type=number] { width: 110px; }
 kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: 13px ui-monospace, monospace; }
+input[type=search] { min-width: 0; width: 220px; }
+#adder { margin-top: 24px; }
+#adder h2 { margin: 0; }
 #status { min-height: 24px; margin: 14px 0; }
 
 #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
