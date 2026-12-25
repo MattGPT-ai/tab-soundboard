@@ -37,7 +37,7 @@ Then open <http://localhost:4444> in Chrome. Set `PORT` to use another port, or 
 
 ### Record without leaving the video
 
-Chrome makes a web page ask which tab to record. The small extension in `extension/` skips that: click its icon on the video's tab to start, and again to stop. You never leave the video, and the recording is named after it.
+Chrome makes a web page ask which tab to record. The small extension in `extension/` skips that: click its icon on the video's tab to start, and again to stop. The icon turns into a red square while recording. You never leave the video, and the recording is named after it.
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and choose the `extension` folder.

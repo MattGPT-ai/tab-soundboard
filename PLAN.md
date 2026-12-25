@@ -13,6 +13,9 @@ The board has three layers. Each one only points at the layer before it, so noth
 - Stopping a recording saves the whole thing right away, then opens it in the snipping view.
 - The snipping view has a waveform with zoom and pan, a playhead, and "set start" / "set end" at the playhead, so you can snip by ear.
 - Start and end can also be typed, or stepped by 0.05 s.
+- Clear puts the selection, playhead, zoom and name back to how they were when the recording opened. Saved sounds stay.
+- Playback can be slowed to ½, ¼ or ⅛ to find exact points by ear. It lowers the pitch too: keeping the pitch would blur the very starts and ends you are listening for. Saved sounds are always normal speed.
+- The start always stays before the end: a dragged edge stops at the other one. A sound is always one continuous piece of a recording.
 
 ## 2. Many sounds from one recording
 
@@ -23,7 +26,7 @@ The board has three layers. Each one only points at the layer before it, so noth
 ## 3. Sound library and profiles
 
 - A Sounds view lists every finished sound.
-- The Board view shows one profile at a time. Edit mode picks which sounds are on it and their order.
+- The Board view shows one profile at a time. Edit mode picks which sounds are on it and their order: drag a sound to move it, or use its arrow buttons.
 - The last profile you used is shown when you come back.
 
 ## 4. Edit sounds without the recording
@@ -70,4 +73,7 @@ Sounds saved by the first version (`sounds/sounds.json`) are copied into `data/`
 - Drop markers while recording, to find moments in a long capture
 - Keyboard shortcuts for sounds
 - Even out volume between sounds
-- Export and import a profile
+- Export and import, as the first step towards sharing:
+  - the settings, the full library with its sounds, or just chosen boards with their sounds
+  - the config is a plain JSON file that a person or an agent can easily edit
+- The Waveforms look

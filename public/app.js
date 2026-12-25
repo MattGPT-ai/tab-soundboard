@@ -231,6 +231,8 @@ function renderBoard() {
   $('grid').replaceChildren(...sounds.map((sound, i) => {
     const cell = el('div', { className: 'cell' }, padFor(sound));
     if (canEdit) {
+      cell.draggable = true;
+      cell.dataset.id = sound.id;
       cell.append(el('div', { className: 'tools' },
         button('←', () => move(i, -1), { disabled: i === 0, ariaLabel: `Move ${sound.label} earlier` }),
         button('→', () => move(i, 1), { disabled: i === sounds.length - 1, ariaLabel: `Move ${sound.label} later` }),
@@ -251,6 +253,40 @@ function renderBoard() {
     if (!others.length) $('available').append(el('span', { className: 'muted', textContent: 'Every sound is already on this profile.' }));
   }
 }
+
+// Drag a pad to reorder the board: the others make room as it moves, and dropping it saves.
+let dragged = null;
+$('view-board').ondragstart = (e) => {
+  const cell = e.target.closest?.('.cell[draggable]');
+  if (!cell) return;
+  dragged = cell;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', '');
+  setTimeout(() => cell.classList.add('dragging')); // after the browser has taken its picture of the pad
+};
+$('view-board').ondragenter = $('view-board').ondragover = (e) => { // enter too, for a quick flick and release
+  if (!dragged?.isConnected) return; // the board was redrawn meanwhile
+  e.preventDefault();
+  const over = e.target.closest?.('.cell');
+  if (!over || over === dragged) return;
+  const isLater = dragged.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING;
+  if (isLater) over.after(dragged); else over.before(dragged);
+};
+$('view-board').ondrop = async (e) => {
+  const profile = currentProfile();
+  if (!dragged?.isConnected || !profile) return;
+  e.preventDefault();
+  dragged.classList.remove('dragging');
+  dragged = null; // so ending the drag doesn't undo it
+  const ids = [...$('grid').querySelectorAll('.cell')].map((c) => c.dataset.id);
+  if (ids.join() !== profile.soundIds.join() && !await setSounds(profile, ids)) renderBoard();
+};
+$('view-board').ondragend = () => {
+  if (!dragged) return;
+  dragged = null;
+  renderBoard(); // cancelled, so put everything back
+  markPlaying();
+};
 
 // ---- Lists ----
 function renameRecording(item) {
@@ -277,7 +313,7 @@ async function deleteSound(sound) {
   if (await change('delete it', () => api('DELETE', deletePath('sounds', sound, how)))) say(deletedText(sound, how));
 }
 async function deleteRecording(recording) {
-  const how = await askDelete(recording.label, 'Sounds you made from it are kept, and you can still edit them.');
+  const how = await askDelete(recording.label, 'Sounds you made from it are kept, each with up to 5 seconds of extra audio on both sides so you can still edit them.');
   if (!how) return;
   const older = soundsFrom(recording).filter((s) => !isEditable(s));
   if (older.length) {
@@ -365,8 +401,8 @@ async function route() {
   handoff = null;
   const open = !editingSound && ed?.recording && ed.recording.id === id ? ed.buffer : null;
   if (name !== 'snip') return closeSnip();
-  $('snip-form').hidden = $('snip-sounds').hidden = $('rename-recording').hidden = $('delete-recording').hidden = editingSound;
-  $('edit-form').hidden = !editingSound;
+  $('snip-form').hidden = $('snip-sounds').hidden = $('rename-recording').hidden = $('delete-recording').hidden = $('clear-snip').hidden = editingSound;
+  $('edit-form').hidden = $('edit-note').hidden = !editingSound;
   if (editingSound) return openSound(id, turn);
 
   const recording = library.recordings.find((r) => r.id === id);
@@ -415,6 +451,10 @@ async function openSound(id, turn) {
   $('view-snip').hidden = false;
   $('snip-title').textContent = `Edit "${sound.label}"`;
   $('edit-label').value = sound.label;
+  const hasExtra = buffer.duration - (sound.clipEnd - sound.clipStart) > 0.05;
+  $('edit-note').textContent = hasExtra
+    ? "This is the sound's own copy, not the recording. It has up to 5 seconds extra on each side, so you can make the sound longer."
+    : "This is the sound's own copy. There is no extra audio around it, so you can only make it shorter.";
   openSnip({ sound }, buffer, { start: sound.clipStart, end: sound.clipEnd });
   say('');
 }
@@ -586,6 +626,13 @@ $('snip-form').onsubmit = async (e) => {
   $('snip-label').value = '';
   $('snip-label').blur(); // so the shortcuts work for the next snip
   say(`Saved "${sound.label}". Select another part to make the next one.`);
+};
+
+// Forget the selection, zoom and name. Saved sounds stay.
+$('clear-snip').onclick = () => {
+  resetSnip();
+  $('snip-label').value = '';
+  clearOrderNote();
 };
 
 $('edit-form').onsubmit = async (e) => {

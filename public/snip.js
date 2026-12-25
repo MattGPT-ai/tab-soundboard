@@ -24,17 +24,24 @@ function computePeaks(buffer) {
 function openSnip(item, buffer, select) {
   closeSnip();
   const peaks = computePeaks(buffer), total = buffer.duration;
-  const toTime = (p) => (p * PEAK_SIZE) / buffer.sampleRate;
-  const first = peaks.findIndex((v) => v > 0.01), last = peaks.findLastIndex((v) => v > 0.01);
   let max = 0;
   for (const v of peaks) if (v > max) max = v;
   ed = { ...item, buffer, peaks, max: max || 1, start: 0, end: total, head: 0, from: 0, to: total };
+  return resetSnip(select);
+}
+// Back to how the editor looks when it opens.
+function resetSnip(select) {
+  stopSnip();
+  $('speed').value = 1;
+  const { buffer, peaks } = ed, total = buffer.duration;
+  const toTime = (p) => (p * PEAK_SIZE) / buffer.sampleRate;
+  const first = peaks.findIndex((v) => v > 0.01), last = peaks.findLastIndex((v) => v > 0.01);
   if (select) setRange(select.start, select.end);
   else if (first >= 0) setRange(toTime(first), toTime(last + 1)); // skip silence at the ends
   else setRange(0, total);
   ed.head = ed.start;
-  if (select && item.recording) zoomToSelection();
-  draw();
+  if (select && ed.recording) zoomToSelection();
+  else setView(0, total);
   return first >= 0; // false when the recording is silent
 }
 function closeSnip() {
@@ -57,7 +64,7 @@ function headTime() {
   if (!source) return ed.head;
   // outputLatency: line the playhead up with what is being heard, not what is queued
   const played = audioCtx().currentTime - source.startedAt - (audioCtx().outputLatency || 0);
-  return clamp(source.offset + Math.max(0, played), 0, source.until);
+  return clamp(source.offset + Math.max(0, played) * source.playbackRate.value, 0, source.until);
 }
 function stopSnip() {
   if (!source) return;
@@ -76,8 +83,9 @@ async function playSnip(from, until, button, activeText) {
   if (ed !== editor || source) return;
   const node = ac.createBufferSource();
   node.buffer = ed.buffer;
+  node.playbackRate.value = +$('speed').value; // slower is also lower, like tape, which keeps sharp starts sharp
   node.connect(ac.destination);
-  Object.assign(node, { offset: from, until, startedAt: ac.currentTime });
+  Object.assign(node, { offset: from, until, startedAt: ac.currentTime, button, activeText });
   node.onended = () => { stopSnip(); ed.head = until; draw(); };
   node.start(0, from, until - from);
   source = node;
@@ -102,13 +110,36 @@ function playSelection() {
   if (wasSelection) { ed.head = ed.start; return draw(); }
   playSnip(ed.start, ed.end, 'play-selection', 'Stop');
 }
-function markStart() {
-  const t = headTime();
+const WRONG_ORDER = 'The end has to come after the start. Move the start first.';
+const clearOrderNote = () => { if ($('status').textContent === WRONG_ORDER) say(''); };
+// A start past the end begins a new selection, for the next sound. An end before the start is refused.
+function moveStart(t) {
   setRange(t, ed.end > t + MIN_CLIP ? ed.end : ed.buffer.duration);
+  clearOrderNote();
 }
-function markEnd() {
-  const t = headTime();
-  setRange(ed.start < t - MIN_CLIP ? ed.start : 0, t);
+function moveEnd(t) {
+  if (t <= ed.start) {
+    setRange(ed.start, ed.end); // puts a typed number back
+    return say(WRONG_ORDER);
+  }
+  setRange(ed.start, t);
+  clearOrderNote();
+}
+const markStart = () => moveStart(headTime());
+const markEnd = () => moveEnd(headTime());
+
+// Takes effect right away: carries on from the same place if something is playing.
+function changeSpeed() {
+  if (!source) return;
+  const { until, button, activeText } = source;
+  stopSnip();
+  if (ed.head < until) playSnip(ed.head, until, button, activeText);
+  else draw();
+}
+function nextSpeed() {
+  const speed = $('speed');
+  speed.selectedIndex = (speed.selectedIndex + 1) % speed.options.length;
+  changeSpeed();
 }
 
 // ---- Zoom and pan ----
@@ -185,19 +216,22 @@ function initSnip() {
     if (e.button) return;
     const t = timeAt(e), grab = (8 / wave.clientWidth) * (ed.to - ed.from);
     const toStart = Math.abs(t - ed.start), toEnd = Math.abs(t - ed.end);
-    // Holding an edge pins the other one; anywhere else starts a new selection.
-    const anchor = Math.min(toStart, toEnd) > grab ? t : toStart < toEnd ? ed.end : ed.start;
-    drag = { x: e.clientX, anchor, onEdge: anchor !== t, moved: false };
+    // Near an edge, move that edge; anywhere else starts a new selection.
+    const edge = Math.min(toStart, toEnd) > grab ? null : toStart < toEnd ? 'start' : 'end';
+    drag = { x: e.clientX, anchor: t, edge, moved: false };
     wave.setPointerCapture(e.pointerId);
   };
   wave.onpointermove = (e) => {
     if (!drag || (!drag.moved && Math.abs(e.clientX - drag.x) < 4)) return;
     drag.moved = true;
     const t = timeAt(e);
-    setRange(Math.min(t, drag.anchor), Math.max(t, drag.anchor));
+    // An edge stops at the other one, so they can't swap places.
+    if (drag.edge === 'start') setRange(Math.min(t, ed.end - MIN_CLIP), ed.end);
+    else if (drag.edge === 'end') setRange(ed.start, t);
+    else setRange(Math.min(t, drag.anchor), Math.max(t, drag.anchor));
   };
   wave.onpointerup = (e) => {
-    const wasClick = drag && !drag.moved && !drag.onEdge;
+    const wasClick = drag && !drag.moved && !drag.edge;
     drag = null;
     if (!wasClick) return;
     const playing = Boolean(source);
@@ -225,13 +259,15 @@ function initSnip() {
 
   $('play').onclick = togglePlay;
   $('play-selection').onclick = playSelection;
+  $('speed').onchange = () => { $('speed').blur(); changeSpeed(); }; // blur so the shortcuts keep working
   $('set-start').onclick = markStart;
   $('set-end').onclick = markEnd;
   $('zoom-in').onclick = () => zoom(0.5);
   $('zoom-out').onclick = () => zoom(2);
   $('zoom-selection').onclick = zoomToSelection;
   $('zoom-all').onclick = () => setView(0, ed.buffer.duration);
-  $('start').onchange = $('end').onchange = () => setRange(+$('start').value, +$('end').value);
+  $('start').onchange = () => moveStart(+$('start').value);
+  $('end').onchange = () => moveEnd(+$('end').value);
   // After a mouse click, give the keys back to the shortcuts below.
   $('view-snip').addEventListener('click', (e) => { if (e.detail) e.target.closest('button')?.blur(); });
 
@@ -239,7 +275,7 @@ function initSnip() {
   addEventListener('keydown', (e) => {
     if (!ed || $('view-snip').hidden || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
     if (e.target.closest('input, select') || (e.key === ' ' && e.target.closest('button, a'))) return;
-    const action = { ' ': togglePlay, p: playSelection, i: markStart, o: markEnd }[e.key.toLowerCase()];
+    const action = { ' ': togglePlay, p: playSelection, i: markStart, o: markEnd, s: nextSpeed }[e.key.toLowerCase()];
     if (!action) return;
     e.preventDefault();
     action();

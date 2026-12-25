@@ -31,6 +31,7 @@
       <span id="profile-tools" class="row" hidden>
         <button id="rename-profile">Rename profile</button>
         <button id="delete-profile">Delete profile</button>
+        <span class="muted desktop-only">Drag sounds to reorder them.</span>
       </span>
     </div>
     <div id="display" aria-hidden="true">
@@ -92,13 +93,17 @@
     <div class="row bar"><h1 id="snip-title"></h1><span id="snip-time" class="muted"></span>
       <button id="rename-recording" class="spacer">Rename</button>
       <button id="delete-recording">Delete recording</button></div>
+    <p id="edit-note" class="muted" hidden></p>
     <canvas id="wave" aria-label="Waveform"></canvas>
-    <canvas id="overview" aria-label="Whole recording"></canvas>
+    <canvas id="overview" aria-label="All of the audio"></canvas>
     <div class="row bar">
       <button id="play">Play</button>
       <button id="play-selection">Play selection</button>
       <button id="set-start">Set start</button>
       <button id="set-end">Set end</button>
+      <label>Speed <select id="speed">
+        <option value="1">Normal</option><option value="0.5">½</option><option value="0.25">¼</option><option value="0.125">⅛</option>
+      </select></label>
       <span class="spacer"></span>
       <button id="zoom-out" aria-label="Zoom out">−</button>
       <button id="zoom-in" aria-label="Zoom in">+</button>
@@ -109,6 +114,7 @@
       <label>Start <input id="start" type="number" min="0" step="0.05"></label>
       <label>End <input id="end" type="number" min="0" step="0.05"></label>
       <span id="length" class="muted"></span>
+      <button id="clear-snip" class="spacer">Clear</button>
     </div>
     <form id="snip-form" class="row bar" novalidate>
       <input id="snip-label" placeholder="Name this sound" aria-label="Name this sound" maxlength="100">
@@ -120,9 +126,9 @@
       <button type="button" id="edit-cancel">Cancel</button>
       <button id="edit-save" class="primary">Save changes</button>
     </form>
-    <p class="muted">Drag on the waveform to select. Drag an edge to adjust it. Click to move the playhead.
+    <p class="muted">Drag on the waveform to select. Drag an edge to adjust it. Click to move the playhead. Speed only affects listening here, not the saved sound.
       <span class="desktop-only">Scroll to zoom, or sideways to pan.
-      <kbd>Space</kbd> play, <kbd>P</kbd> play selection, <kbd>I</kbd> set start, <kbd>O</kbd> set end.</span></p>
+      <kbd>Space</kbd> play, <kbd>P</kbd> play selection, <kbd>I</kbd> set start, <kbd>O</kbd> set end, <kbd>S</kbd> change speed.</span></p>
     <div id="snip-sounds">
       <h2>Sounds from this recording</h2>
       <ul id="snip-list" class="list"></ul>
