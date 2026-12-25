@@ -32,7 +32,8 @@ Then open <http://localhost:4444> in Chrome. Set `PORT` to use another port, or 
 2. Click **Record a tab**, choose that tab, and leave "Also share tab audio" on.
 3. Let it play, then come back and click **Stop recording**. The recording is saved and opens for snipping.
 4. Select a part, name it, and click **Save sound**. Repeat for as many as you want.
-5. Go to **Board** and click sounds to play them. Up to 5 can overlap, including the same one pressed repeatedly. **Stop all** or `Esc` silences everything.
+5. To capture more from that tab, click **Record same tab**. It starts right away, without choosing the tab again.
+6. Go to **Board** and click sounds to play them. Up to 5 can overlap, including the same one pressed repeatedly. **Stop all** or `Esc` silences everything.
 
 Keys while snipping: `Space` play or pause, `P` play the selection, `I` set the start, `O` set the end.
 
@@ -41,6 +42,7 @@ To fix a sound, click **Edit** next to it in **Sounds**, or on a board in Edit m
 **Good to know**
 
 - A recording is decoded into memory for snipping, roughly 23 MB per minute, so aim for minutes rather than hours.
+- Chrome shows the tab as shared until you close it or click **Stop sharing**. Between recordings the soundboard stays connected but saves nothing.
 - To back up your library, copy the `data/` folder.
 - Only record audio you have the right to use, and check the terms of the site you record from.
 

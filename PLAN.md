@@ -39,6 +39,11 @@ The board has three layers. Each one only points at the layer before it, so noth
 - Stop all, or Esc, silences everything.
 - A limiter keeps stacked sounds from distorting.
 
+## 6. Fewer steps to record
+
+- Chrome always makes you choose the tab: a page can't preselect one or skip the chooser. So the chooser opens on the tab list, and the chosen tab stays connected for later recordings.
+- Skipping the chooser the first time too would take a Chrome extension.
+
 ## Storage
 
 Everything lives in `data/`, which is gitignored:

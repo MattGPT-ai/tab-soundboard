@@ -338,6 +338,7 @@ async function openSound(id, turn) {
 
 // ---- Recording and importing: save the whole thing first, snip after ----
 let recorder = null, unsaved = null;
+let shared = null; // the tab's audio stream, kept open so it can be recorded again without choosing it again
 
 async function saveRecording(blob, label, ext, duration = '') {
   unsaved = blob;
@@ -354,9 +355,13 @@ async function saveRecording(blob, label, ext, duration = '') {
   }
 }
 
-$('record').onclick = async () => {
-  if (recorder) return recorder.stop();
-  if (unsaved && !confirm('The last recording was not saved. Discard it?')) return;
+function showRecordButtons() {
+  $('record').className = recorder ? 'recording' : 'primary';
+  if (!recorder) $('record').textContent = shared ? 'Record same tab' : 'Record a tab';
+  $('record-other').hidden = !shared || Boolean(recorder);
+}
+// Ask for a tab and stay connected to it. Resolves to false if none was shared.
+async function chooseTab() {
   let stream;
   try {
     stream = await navigator.mediaDevices.getDisplayMedia({
@@ -366,35 +371,54 @@ $('record').onclick = async () => {
       selfBrowserSurface: 'exclude',
     });
   } catch (err) {
-    return say(err.name === 'NotAllowedError' ? 'Recording cancelled.' : "Couldn't record: " + err.message);
+    say(err.name === 'NotAllowedError' ? 'Recording cancelled.' : "Couldn't record: " + err.message);
+    return false;
   }
-  const release = () => stream.getTracks().forEach((t) => t.stop());
-  const tracks = stream.getAudioTracks();
-  if (!tracks.length) {
-    release();
-    return say('No audio was shared. Pick a Chrome tab and turn on "Also share tab audio".');
+  stream.getVideoTracks().forEach((t) => t.stop());
+  const [track] = stream.getAudioTracks();
+  if (!track) {
+    say('No audio was shared. Pick a Chrome tab and turn on "Also share tab audio".');
+    return false;
   }
+  shared?.getTracks().forEach((t) => t.stop());
+  shared = new MediaStream([track]);
+  const mine = shared;
+  track.onended = () => { // the tab was closed, or you clicked Chrome's "Stop sharing"
+    if (shared !== mine) return;
+    shared = null;
+    if (recorder?.state === 'recording') recorder.stop(); // keep what was captured so far
+    showRecordButtons();
+  };
+  return true;
+}
+async function record(another) {
+  if (recorder) return recorder.stop();
+  if (unsaved && !confirm('The last recording was not saved. Discard it?')) return;
+  const again = shared && !another;
+  if (!again && !await chooseTab()) return;
   stopSounds();
   if (ed) stopSnip();
   const chunks = [], startedAt = Date.now();
   const label = 'Recording ' + new Date().toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const tick = () => { $('record').textContent = `Stop recording ${clock((Date.now() - startedAt) / 1000)}`; };
   const timer = setInterval(tick, 500);
-  recorder = new MediaRecorder(new MediaStream(tracks), { audioBitsPerSecond: 256000 });
+  recorder = new MediaRecorder(shared, { audioBitsPerSecond: 256000 });
   recorder.ondataavailable = (e) => chunks.push(e.data);
-  recorder.onstop = () => { // also fires when you click Chrome's "Stop sharing"
+  recorder.onstop = () => {
     clearInterval(timer);
-    release();
     recorder = null;
-    $('record').textContent = 'Record a tab';
-    $('record').className = 'primary';
+    showRecordButtons();
     saveRecording(new Blob(chunks), label, 'webm', (Date.now() - startedAt) / 1000);
   };
   recorder.start(1000);
-  $('record').className = 'recording';
+  showRecordButtons();
   tick();
-  say('Recording. Let the video play as long as you like, then come back and click Stop recording. You can snip out the parts you want afterwards.');
-};
+  say(again
+    ? 'Recording the same tab. Switch to it and press play, then come back and click Stop recording.'
+    : 'Recording. Let the video play as long as you like, then come back and click Stop recording. You can snip out the parts you want afterwards.');
+}
+$('record').onclick = () => record(false);
+$('record-other').onclick = () => record(true);
 
 $('import').onclick = () => $('file').click();
 $('file').onchange = () => {
