@@ -1,0 +1,11 @@
+{
+  "name": "tab-soundboard",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Record a browser tab, snip out the good bits, and play them from a soundboard. Runs locally with no dependencies.",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" }
+}
