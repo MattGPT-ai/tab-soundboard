@@ -132,13 +132,17 @@
     <div data-for="combine">
       <h2>Pieces, in the order they play</h2>
       <ul id="piece-list" class="list"></ul>
+      <form id="add-form" class="row bar">
+        <select id="add-sound" aria-label="Sound to add"></select>
+        <button>Add to the end</button>
+      </form>
       <form id="combine-form" class="row bar" novalidate>
         <input id="combine-label" aria-label="Sound name" maxlength="100">
         <label>Add to <select id="combine-profile"></select></label>
         <button type="button" id="combine-cancel">Cancel</button>
         <button id="combine-save" class="primary">Save sound</button>
       </form>
-      <p class="muted">Split the sound into pieces, then move, repeat or remove them. The sounds they came from stay as they are. <kbd>X</kbd> split, <kbd>⌘Z</kbd> undo.</p>
+      <p class="muted">Split the sound into pieces, or add other sounds, then move, repeat or remove them. The sounds they came from stay as they are. <kbd>X</kbd> split, <kbd>⌘Z</kbd> undo.</p>
     </div>
     <p class="muted">Drag on the waveform to select. Drag an edge to adjust it. Click to move the playhead. Scroll to zoom, or sideways to pan.
       <kbd>Space</kbd> play, <kbd>P</kbd> play selection, <kbd>I</kbd> set start, <kbd>O</kbd> set end, <kbd>S</kbd> change speed. Speed only affects listening here, not the saved sound.</p>

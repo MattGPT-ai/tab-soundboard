@@ -96,6 +96,7 @@ async function openCombine(sound, turn) {
   $('snip-title').textContent = `${draft.isNew ? 'New sound from' : 'Edit'} "${draft.label}"`;
   $('combine-profile').parentElement.hidden = !draft.isNew;
   $('combine-label').placeholder = 'Name the new sound';
+  fillAddable();
   renderPieces();
   return true;
 }
@@ -127,6 +128,21 @@ function removeSelection() {
   const from = Math.round(ed.start * rateOf()), pieces = cutOut(draft.pieces, from, Math.round(ed.end * rateOf()));
   if (!pieces.length) return say('That is the whole sound. Select just the part to remove.');
   changePieces(pieces, -1, from / rateOf());
+}
+async function addSound(sound) {
+  const adding = draft;
+  say('Loading sound…');
+  try {
+    const added = await piecesOf(sound);
+    if (draft !== adding || !ed?.combining) return; // you moved on while it loaded
+    changePieces([...draft.pieces, ...added], draft.pieces.length);
+  } catch (err) { say(`Couldn't add that sound: ${err.message}`); }
+}
+function fillAddable() {
+  const wanted = $('add-sound').value, sounds = library.sounds.filter((s) => s.id !== draft?.id || draft.isNew);
+  $('add-sound').replaceChildren(...sounds.map((s) => new Option(s.label, s.id)));
+  if (sounds.some((s) => s.id === wanted)) $('add-sound').value = wanted;
+  $('add-form').hidden = !sounds.length;
 }
 function movePiece(i, to) {
   const pieces = draft.pieces.toSpliced(i, 1);
@@ -180,10 +196,15 @@ function initCombine() {
   $('split').onclick = splitHere;
   $('remove-selection').onclick = removeSelection;
   $('undo-pieces').onclick = undoPieces;
+  $('add-form').onsubmit = (e) => {
+    e.preventDefault();
+    const sound = library.sounds.find((s) => s.id === $('add-sound').value);
+    if (sound) addSound(sound);
+  };
   $('combine-form').onsubmit = (e) => { e.preventDefault(); saveCombined(); };
   $('combine-cancel').onclick = cancelCombine;
   addEventListener('keydown', (e) => {
-    if (!ed?.combining || e.target.closest('input') || e.altKey || e.shiftKey) return;
+    if (!ed?.combining || e.target.closest('input, select') || e.altKey || e.shiftKey) return;
     const undo = (e.metaKey || e.ctrlKey) && e.key === 'z', split = !e.metaKey && !e.ctrlKey && !e.repeat && e.key.toLowerCase() === 'x';
     if (!undo && !split) return;
     e.preventDefault();

@@ -346,7 +346,7 @@ function soundRow(sound) {
     el('span', { className: 'name' }, sound.label, el('small', { textContent: details.filter(Boolean).join(' · ') })));
   if (recording && sound.end !== null) row.append(button('Show in recording', () => showRecording(recording, sound)));
   row.append(button('Edit', () => editSound(sound)));
-  if (!sound.pieces) row.append(button(isUnsaved() && draft.id === sound.id ? 'Continue chopping' : 'Chop', () => chopSound(sound)));
+  if (!sound.pieces) row.append(button(isUnsaved() && draft.id === sound.id ? 'Continue chopping' : 'Chop & combine', () => chopSound(sound)));
   row.append(button('Delete', () => deleteSound(sound)));
   return row;
 }
@@ -370,6 +370,7 @@ function render() {
   renderBoard();
   fillList('sound-list', library.sounds.map(soundRow), 'No sounds yet.');
   fillList('recording-list', library.recordings.map(recordingRow).reverse(), 'No recordings yet.');
+  if (ed?.combining) fillAddable();
   if (ed?.recording) {
     ed.recording = library.recordings.find((r) => r.id === ed.recording.id) ?? ed.recording;
     $('snip-title').textContent = ed.recording.label;
