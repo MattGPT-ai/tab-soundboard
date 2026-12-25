@@ -360,7 +360,8 @@ $('record').onclick = async () => {
   let stream;
   try {
     stream = await navigator.mediaDevices.getDisplayMedia({
-      video: true, // Chrome's picker needs video; only the audio is recorded
+      video: { displaySurface: 'browser' }, // open on the tab list; Chrome needs video, but only audio is recorded
+      monitorTypeSurfaces: 'exclude', // a whole screen isn't what we want here
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       selfBrowserSurface: 'exclude',
     });
