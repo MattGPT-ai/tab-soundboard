@@ -15,7 +15,7 @@ function clock(t, digits = 0) {
   return `${m}:${(rounded - m * 60).toFixed(digits).padStart(digits ? digits + 3 : 2, '0')}`;
 }
 const matches = (text, query) => text.toLowerCase().includes(query.trim().toLowerCase());
-const noMatch = (query, where = '') => `No sounds${where} match "${query.trim()}".`;
+const noMatch = (query, where = '', kind = 'sounds') => `No ${kind}${where} match "${query.trim()}".`;
 const soundsFrom = (recording) => library.sounds.filter((s) => s.recordingId === recording.id && s.end !== null);
 
 const EXTRA = 5; // seconds kept on each side of a sound, so it can be re-trimmed later
@@ -410,13 +410,22 @@ function fillList(id, rows, empty) {
   $(id).replaceChildren(...(rows.length ? rows : [el('li', { className: 'muted', textContent: empty })]));
 }
 
+// A list that can be searched by name
+function fillSearchable(id, items, toRow, search, kind) {
+  const query = search.value, found = items.filter((item) => matches(item.label, query));
+  search.hidden = !items.length;
+  fillList(id, found.map(toRow), items.length ? noMatch(query, '', kind) : `No ${kind} yet.`);
+}
+const renderSounds = () => fillSearchable('sound-list', library.sounds, soundRow, $('find-sound'), 'sounds');
+const renderRecordings = () => fillSearchable('recording-list', library.recordings.toReversed(), recordingRow, $('find-recording'), 'recordings');
+
 function render() {
   fillProfiles($('profile'), new Option('All sounds', ALL));
   fillAddTo($('snip-profile'));
   fillAddTo($('combine-profile'));
   renderBoard();
-  fillList('sound-list', library.sounds.map(soundRow), 'No sounds yet.');
-  fillList('recording-list', library.recordings.map(recordingRow).reverse(), 'No recordings yet.');
+  renderSounds();
+  renderRecordings();
   if (ed?.combining) fillAddable();
   if (ed?.recording) {
     ed.recording = library.recordings.find((r) => r.id === ed.recording.id) ?? ed.recording;
@@ -670,6 +679,8 @@ addEventListener('beforeunload', (e) => { if (recorder || unsaved || isUnsaved()
 $('profile').onchange = () => { editing = false; showProfile($('profile').value); };
 $('stop-all').onclick = () => stopSounds();
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('delete-dialog').open) stopSounds(); });
+$('find-sound').oninput = () => { renderSounds(); markPlaying(); };
+$('find-recording').oninput = renderRecordings;
 $('find-board').oninput = () => { renderBoard(); markPlaying(); };
 $('find-available').oninput = renderAvailable;
 $('edit-board').onclick = () => { editing = !editing; $('find-available').value = ''; renderBoard(); markPlaying(); };
