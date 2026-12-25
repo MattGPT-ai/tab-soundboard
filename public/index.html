@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soundboard</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#ccc, #444); --card: light-dark(#f3f3f3, #262626); --accent: light-dark(#1f6feb, #58a6ff); }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { font: 16px system-ui, sans-serif; max-width: 1000px; margin: 0 auto; padding: 24px; }
+  header, .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  h1 { font-size: 22px; margin: 0 auto 0 0; }
+  button, input { font: inherit; padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; }
+  button { background: var(--card); color: inherit; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  #status { min-height: 24px; margin: 14px 0; }
+  #editor { border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 20px; }
+  #wave { width: 100%; height: 120px; display: block; margin-bottom: 12px; cursor: ew-resize; touch-action: none; }
+  #editor input[type=number] { width: 100px; }
+  #label { flex: 1; min-width: 180px; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+  .play { width: 100%; height: 100px; font-weight: 600; overflow-wrap: anywhere; overflow: hidden; }
+  .playing { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .tools { display: flex; gap: 6px; margin-top: 6px; }
+  .tools button { flex: 1; font-size: 13px; padding: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Soundboard</h1>
+  <button id="record">Record a tab</button>
+  <button id="import">Add audio file</button>
+  <button id="edit" aria-pressed="false">Edit</button>
+  <input id="file" type="file" accept="audio/*" hidden>
+</header>
+<p id="status" role="status"></p>
+
+<form id="editor" novalidate hidden>
+  <canvas id="wave"></canvas>
+  <div class="row" style="margin-bottom:12px">
+    <label>Start <input id="start" type="number" min="0" step="0.05"></label>
+    <label>End <input id="end" type="number" min="0" step="0.05"></label>
+    <button type="button" id="preview">Preview</button>
+  </div>
+  <div class="row">
+    <input id="label" placeholder="Label" aria-label="Label" maxlength="100" required>
+    <button id="save">Save</button>
+    <button type="button" id="discard">Discard</button>
+  </div>
+</form>
+
+<main id="grid"></main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const say = (text) => { $('status').textContent = text; };
+let ctx;
+const audioCtx = () => (ctx ??= new AudioContext());
+
+async function api(url, options) {
+  const res = await fetch(url, options);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+
+// ---- Playback: one sound at a time ----
+const player = new Audio();
+let playingId = null, previewNode = null;
+
+function markPlaying(id) {
+  playingId = id;
+  document.querySelectorAll('.play').forEach((b) => b.classList.toggle('playing', b.dataset.id === id));
+}
+function stopAll() {
+  player.pause();
+  markPlaying(null);
+  if (previewNode) { previewNode.onended = null; previewNode.stop(); previewNode = null; }
+  $('preview').textContent = 'Preview';
+}
+player.onended = () => markPlaying(null);
+
+function play(sound) {
+  const wasPlaying = playingId === sound.id;
+  stopAll();
+  if (wasPlaying) return; // clicking a playing sound stops it
+  player.src = '/sounds/' + sound.file;
+  markPlaying(sound.id);
+  player.play().catch((err) => {
+    if (err.name === 'AbortError') return; // another sound was clicked
+    markPlaying(null);
+    say("Couldn't play that sound: " + err.message);
+  });
+}
+
+// ---- Grid ----
+let sounds = [], editing = false;
+
+function button(text, onclick) {
+  const b = document.createElement('button');
+  b.textContent = text;
+  b.onclick = onclick;
+  return b;
+}
+function render() {
+  $('grid').replaceChildren(...sounds.map((sound) => {
+    const cell = document.createElement('div');
+    const main = button(sound.label, () => play(sound));
+    main.className = 'play';
+    main.dataset.id = sound.id;
+    cell.append(main);
+    if (editing) {
+      const tools = document.createElement('div');
+      tools.className = 'tools';
+      tools.append(button('Rename', () => rename(sound)), button('Delete', () => remove(sound)));
+      cell.append(tools);
+    }
+    return cell;
+  }));
+  markPlaying(playingId);
+}
+async function refresh() {
+  try {
+    sounds = await api('/api/sounds');
+    render();
+    if (!sounds.length) say('No sounds yet. Record a tab or add an audio file.');
+  } catch (err) { say("Couldn't load sounds: " + err.message); }
+}
+async function rename(sound) {
+  const label = prompt('New label', sound.label);
+  if (!label?.trim()) return;
+  try {
+    await api('/api/sounds/' + sound.id, { method: 'PATCH', body: JSON.stringify({ label }) });
+    refresh();
+  } catch (err) { say("Couldn't rename: " + err.message); }
+}
+async function remove(sound) {
+  if (!confirm(`Delete "${sound.label}"? This deletes its audio file too.`)) return;
+  if (playingId === sound.id) stopAll();
+  try {
+    await api('/api/sounds/' + sound.id, { method: 'DELETE' });
+    refresh();
+  } catch (err) { say("Couldn't delete: " + err.message); }
+}
+$('edit').onclick = () => {
+  editing = !editing;
+  $('edit').textContent = editing ? 'Done' : 'Edit';
+  $('edit').setAttribute('aria-pressed', editing);
+  render();
+};
+
+// ---- Recording ----
+let recorder = null;
+
+$('record').onclick = async () => {
+  if (recorder) return recorder.stop();
+  if (clip && !confirm('Discard the clip you are editing?')) return;
+  closeEditor();
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: true, // Chrome's picker needs video; only the audio is recorded
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      selfBrowserSurface: 'exclude',
+    });
+  } catch (err) {
+    return say(err.name === 'NotAllowedError' ? 'Recording cancelled.' : "Couldn't record: " + err.message);
+  }
+  const release = () => stream.getTracks().forEach((t) => t.stop());
+  const tracks = stream.getAudioTracks();
+  if (!tracks.length) {
+    release();
+    return say('No audio was shared. Pick a Chrome tab and turn on "Also share tab audio".');
+  }
+  const chunks = [];
+  recorder = new MediaRecorder(new MediaStream(tracks), { audioBitsPerSecond: 256000 });
+  recorder.ondataavailable = (e) => chunks.push(e.data);
+  recorder.onstop = () => { // also fires when you click Chrome's "Stop sharing"
+    release();
+    recorder = null;
+    $('record').textContent = 'Record a tab';
+    openEditor(new Blob(chunks), '');
+  };
+  recorder.start();
+  $('record').textContent = 'Stop recording';
+  say('Recording. Play the video, then come back and click Stop recording, or use "Stop sharing" in Chrome\'s bar.');
+};
+
+$('import').onclick = () => $('file').click();
+$('file').onchange = () => {
+  const file = $('file').files[0];
+  $('file').value = '';
+  if (!file || (clip && !confirm('Discard the clip you are editing?'))) return;
+  openEditor(file, file.name.replace(/\.[^.]+$/, ''));
+};
+
+// ---- Trim editor ----
+let clip = null; // { buffer, peaks, start, end }
+
+async function openEditor(blob, label) {
+  closeEditor();
+  let buffer;
+  try {
+    buffer = await audioCtx().decodeAudioData(await blob.arrayBuffer());
+  } catch { return say("Couldn't read that audio."); }
+
+  // Loudest sample in each slice, used for drawing and for skipping silence.
+  const count = 1000, peaks = new Float32Array(count);
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const data = buffer.getChannelData(c);
+    for (let i = 0; i < data.length; i++) {
+      const p = Math.floor((i / data.length) * count), v = Math.abs(data[i]);
+      if (v > peaks[p]) peaks[p] = v;
+    }
+  }
+  const loud = (v) => v > 0.01;
+  const first = peaks.findIndex(loud), last = peaks.findLastIndex(loud);
+  const slice = buffer.duration / count;
+  clip = { buffer, peaks, start: 0, end: buffer.duration };
+  $('editor').hidden = false;
+  $('label').value = label;
+  if (first >= 0) setTrim((first - 1) * slice, (last + 2) * slice);
+  else setTrim(0, buffer.duration);
+  say(first >= 0
+    ? 'Drag the edges to trim, then add a label and save.'
+    : 'This clip is silent. Check that the tab was playing and "Also share tab audio" was on.');
+  $('label').focus();
+}
+function closeEditor() {
+  stopAll();
+  clip = null;
+  $('editor').hidden = true;
+}
+function setTrim(start, end) {
+  const total = clip.buffer.duration, min = Math.min(0.05, total);
+  clip.start = Math.max(0, Math.min(start || 0, total - min));
+  clip.end = Math.min(total, Math.max(end || 0, clip.start + min));
+  $('start').value = clip.start.toFixed(2);
+  $('end').value = clip.end.toFixed(2);
+  draw();
+}
+function draw() {
+  if (!clip) return;
+  const canvas = $('wave'), scale = devicePixelRatio;
+  const w = canvas.width = canvas.clientWidth * scale, h = canvas.height = canvas.clientHeight * scale;
+  const g = canvas.getContext('2d'), total = clip.buffer.duration;
+  const accent = getComputedStyle($('edit')).getPropertyValue('color');
+  const x1 = (clip.start / total) * w, x2 = (clip.end / total) * w;
+  const max = Math.max(...clip.peaks) || 1;
+  g.fillStyle = accent;
+  clip.peaks.forEach((v, i) => {
+    const x = (i / clip.peaks.length) * w, bar = Math.max(1, (v / max) * h * 0.95);
+    g.globalAlpha = x >= x1 && x <= x2 ? 0.9 : 0.2;
+    g.fillRect(x, (h - bar) / 2, Math.max(1, w / clip.peaks.length), bar);
+  });
+  g.globalAlpha = 1;
+  g.fillStyle = '#e5484d';
+  const handle = 3 * scale;
+  g.fillRect(Math.min(x1, w - handle), 0, handle, h);
+  g.fillRect(Math.max(0, x2 - handle), 0, handle, h);
+}
+$('wave').onpointerdown = (e) => {
+  const canvas = $('wave');
+  const time = (ev) => {
+    const box = canvas.getBoundingClientRect();
+    return ((ev.clientX - box.left) / box.width) * clip.buffer.duration;
+  };
+  const t = time(e), moveStart = Math.abs(t - clip.start) < Math.abs(t - clip.end);
+  const move = (ev) => {
+    if (!clip) return;
+    if (moveStart) setTrim(Math.min(time(ev), clip.end - 0.05), clip.end);
+    else setTrim(clip.start, time(ev));
+  };
+  canvas.setPointerCapture(e.pointerId);
+  move(e);
+  canvas.onpointermove = move;
+  canvas.onpointerup = canvas.onpointercancel = () => { canvas.onpointermove = null; };
+};
+$('start').onchange = $('end').onchange = () => setTrim(+$('start').value, +$('end').value);
+addEventListener('resize', draw);
+
+$('preview').onclick = async () => {
+  const wasPlaying = previewNode;
+  stopAll();
+  if (wasPlaying) return;
+  const ac = audioCtx();
+  await ac.resume();
+  previewNode = ac.createBufferSource();
+  previewNode.buffer = clip.buffer;
+  previewNode.connect(ac.destination);
+  previewNode.onended = () => { previewNode = null; $('preview').textContent = 'Preview'; };
+  previewNode.start(0, clip.start, clip.end - clip.start);
+  $('preview').textContent = 'Stop';
+};
+$('discard').onclick = () => { closeEditor(); say(''); };
+
+$('editor').onsubmit = async (e) => {
+  e.preventDefault();
+  if (!$('label').value.trim()) return say('Add a label first.');
+  $('save').disabled = true;
+  try {
+    const url = '/api/sounds?label=' + encodeURIComponent($('label').value);
+    const sound = await api(url, { method: 'POST', body: toWav(clip.buffer, clip.start, clip.end) });
+    closeEditor();
+    say(`Saved "${sound.label}".`);
+    await refresh();
+  } catch (err) { say("Couldn't save: " + err.message); }
+  $('save').disabled = false;
+};
+
+// 16-bit PCM WAV of the selected range
+function toWav(buffer, start, end) {
+  const rate = buffer.sampleRate, channels = Math.min(2, buffer.numberOfChannels);
+  const from = Math.floor(start * rate), frames = Math.min(buffer.length, Math.floor(end * rate)) - from;
+  const bytes = frames * channels * 2, view = new DataView(new ArrayBuffer(44 + bytes));
+  const text = (at, s) => [...s].forEach((ch, i) => view.setUint8(at + i, ch.charCodeAt(0)));
+  text(0, 'RIFF'); view.setUint32(4, 36 + bytes, true); text(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, channels, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * channels * 2, true);
+  view.setUint16(32, channels * 2, true); view.setUint16(34, 16, true);
+  text(36, 'data'); view.setUint32(40, bytes, true);
+  for (let c = 0; c < channels; c++) {
+    const data = buffer.getChannelData(c);
+    for (let i = 0; i < frames; i++) {
+      const v = Math.max(-1, Math.min(1, data[from + i]));
+      view.setInt16(44 + (i * channels + c) * 2, v * 32767, true);
+    }
+  }
+  return new Blob([view], { type: 'audio/wav' });
+}
+
+refresh();
+</script>
+</body>
+</html>

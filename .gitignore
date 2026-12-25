@@ -1,0 +1,6 @@
+# Your recordings, sounds and boards stay on your machine
+/sounds/
+/data/
+
+node_modules/
+.DS_Store
