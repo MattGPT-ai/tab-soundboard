@@ -88,6 +88,14 @@ test('first-version sounds are copied once, originals untouched', async (t) => {
   assert.ok(fs.existsSync(path.join(s.legacyDir, 'old-abc.wav')));
 });
 
+test('imported sounds remember their file', async (t) => {
+  const s = await start(t), fingerprint = '1a-0123456789abcdef';
+  const made = (await s.call('POST', `/api/sounds?label=A&fingerprint=${fingerprint}`, audio)).data;
+  assert.equal(made.fingerprint, fingerprint);
+  assert.equal((await s.call('PATCH', `/api/sounds/${made.id}`, { label: 'B', clipStart: 0, clipEnd: 1 })).data.fingerprint, fingerprint);
+  assert.ok(!('fingerprint' in (await s.call('POST', '/api/sounds?label=C&fingerprint=nonsense', audio)).data));
+});
+
 test('bad requests are refused', async (t) => {
   const s = await start(t);
   assert.equal((await s.call('GET', '/api/library', undefined, { Origin: 'http://evil.example' })).status, 403);

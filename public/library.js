@@ -151,6 +151,8 @@
           id, label, file: fileName(label, id, 'wav'), recordingId: query.get('recordingId') || null,
           start: seconds(query.get('start')), end: seconds(query.get('end')), clipStart, clipEnd,
         };
+        // Which file it was imported from, so importing that file again can be skipped
+        if (/^[0-9a-f]+-[0-9a-f]{16}$/.test(query.get('fingerprint'))) sound.fingerprint = query.get('fingerprint');
         await storage.write('editable', sound.file, audio);
         await storage.write('sounds', sound.file, wav);
         return update((library) => {

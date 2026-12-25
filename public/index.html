@@ -16,9 +16,11 @@
   </nav>
   <button id="stop-all" title="Esc" disabled>Stop all</button>
   <button id="import">Import audio</button>
+  <button id="import-folder">Import folder</button>
   <button id="record-other" hidden>Record another tab</button>
   <button id="record" class="primary">Record a tab</button>
   <input id="file" type="file" accept="audio/*,video/*" hidden>
+  <input id="folder" type="file" accept="audio/*" multiple webkitdirectory hidden>
 </header>
 <p id="status" role="status"></p>
 
@@ -167,6 +169,22 @@
   </section>
 </main>
 
+<dialog id="import-dialog" aria-labelledby="import-title">
+  <form method="dialog">
+    <h1 id="import-title"></h1>
+    <p id="import-text"></p>
+    <p><label>Add to <select id="import-profile"></select></label></p>
+    <div class="row">
+      <button value="">Cancel</button>
+      <button value="import" class="primary spacer">Import</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="progress-dialog" aria-labelledby="progress-title">
+  <h1 id="progress-title">Importing</h1>
+  <p id="progress-text"></p>
+  <div class="row"><progress id="progress-bar"></progress><button id="progress-stop" class="spacer">Stop</button></div>
+</dialog>
 <dialog id="delete-dialog" aria-labelledby="delete-title">
   <form method="dialog">
     <h1 id="delete-title"></h1>
@@ -179,6 +197,7 @@
   </form>
 </dialog>
 <script src="snip.js"></script>
+<script src="folder.js" onerror="document.getElementById('status').textContent = 'The app was updated. Stop the server and run node server.js again, then reload.'"></script>
 <script src="combine.js" onerror="document.getElementById('status').textContent = 'The app was updated. Stop the server and run node server.js again, then reload.'"></script>
 <script src="app.js" onerror="document.getElementById('status').textContent = 'The app was updated. Stop the server and run node server.js again, then reload.'"></script>
 </body>

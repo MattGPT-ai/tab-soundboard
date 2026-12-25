@@ -11,6 +11,7 @@ You don't have to hit record at the perfect moment. Let the video play, stop whe
 - **Snip by ear or by eye.** Zoom into the waveform, drag the edges, or mark start and end while it plays.
 - **Chop and combine.** Split a sound into pieces, cut out the middle, repeat or reorder pieces, and join pieces from different sounds. The originals stay as they are, and you can change the pieces later.
 - **Edit any sound later.** Each one keeps about 5 seconds of extra audio on both sides, so you can make it shorter or longer even after deleting the recording.
+- **Import a folder of sounds** into a profile. Import it again later and only the new files are added.
 - **Profiles.** Build different boards from one library of sounds.
 - **Stays on your computer.** Everything is saved as ordinary files in `data/`. No account, no uploads.
 - **No dependencies.** Plain HTML, CSS and JavaScript with a small Node server.

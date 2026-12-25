@@ -1,4 +1,4 @@
-// Views, playback and recording. The waveform editor is in snip.js, and chopping in combine.js.
+// Views, playback and recording. The waveform editor is in snip.js, chopping in combine.js, and importing folders in folder.js.
 const $ = (id) => document.getElementById(id);
 let library = { recordings: [], sounds: [], profiles: [] };
 let editing = false;
@@ -216,8 +216,8 @@ function fillProfiles(select, ...extra) {
   select.replaceChildren(...library.profiles.map((p) => new Option(p.name, p.id)), ...extra);
   select.value = [...select.options].some((o) => o.value === wanted) ? wanted : select.options[0].value;
 }
-async function createProfile() {
-  const name = prompt('Profile name');
+async function createProfile(suggested = '') {
+  const name = prompt('Profile name', suggested);
   return name?.trim() ? change('create the profile', () => api('POST', 'profiles', { name })) : null;
 }
 // Where to add a sound that is being saved: a profile, none, or one made on the spot
@@ -228,7 +228,7 @@ function fillAddTo(select) {
   select.onchange = async () => {
     if (select.value !== NEW) return choose(select.value);
     choose(select.dataset.chosen); // in case it is cancelled
-    const profile = await createProfile();
+    const profile = await createProfile(select.dataset.suggested);
     if (profile) choose(profile.id);
   };
 }
@@ -423,6 +423,7 @@ function render() {
   fillProfiles($('profile'), new Option('All sounds', ALL));
   fillAddTo($('snip-profile'));
   fillAddTo($('combine-profile'));
+  fillAddTo($('import-profile'));
   renderBoard();
   renderSounds();
   renderRecordings();
@@ -673,12 +674,12 @@ $('file').onchange = () => {
   if (!file || (unsaved && !confirm('The last recording was not saved. Discard it?'))) return;
   importFile(file);
 };
-addEventListener('beforeunload', (e) => { if (recorder || unsaved || isUnsaved()) e.preventDefault(); });
+addEventListener('beforeunload', (e) => { if (recorder || unsaved || isUnsaved() || importing) e.preventDefault(); });
 
 // ---- Controls ----
 $('profile').onchange = () => { editing = false; showProfile($('profile').value); };
 $('stop-all').onclick = () => stopSounds();
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('delete-dialog').open) stopSounds(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) stopSounds(); });
 $('find-sound').oninput = () => { renderSounds(); markPlaying(); };
 $('find-recording').oninput = renderRecordings;
 $('find-board').oninput = () => { renderBoard(); markPlaying(); };
@@ -738,6 +739,7 @@ $('delete-recording').onclick = () => deleteRecording(ed.recording);
 $('display-wave').append(waveSvg());
 initSnip();
 initCombine();
+initFolder();
 addEventListener('hashchange', route);
 change('load your library', () => true).then((loaded) => {
   if (loaded && library.canTrash === undefined) say('The app was updated. Stop the server and run node server.js again, then reload.');

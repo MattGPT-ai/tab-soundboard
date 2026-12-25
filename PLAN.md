@@ -30,6 +30,8 @@ The board has three layers. Each one only points at the layer before it, so noth
 - Search on the board filters its sounds, and lists other profiles that match by name or by a sound on them. Reordering waits until the search is cleared.
 - The last profile you used is shown when you come back.
 
+- Import folder adds every sound file in a folder to a profile, new or existing. Each imported sound remembers a `fingerprint` of its file's contents, so importing the folder again only adds what is missing, even after files or sounds are renamed. It never removes sounds.
+
 ## 4. Edit sounds without the recording
 
 - Each sound also keeps up to 5 s of audio on both sides of the cut, so either end can move in or out.
