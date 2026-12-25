@@ -5,7 +5,8 @@ const MIN_CLIP = 0.02, MIN_VIEW = 0.2; // seconds
 let ed = null; // { recording, sound or combining, buffer, peaks, start, end, head, from, to }
 let source = null; // the playing AudioBufferSourceNode, with .offset and .startedAt
 let ctx;
-const audioCtx = () => (ctx ??= new AudioContext());
+// A fixed rate: the default follows the speakers, and a headset in a call would lower the quality of saved sounds.
+const audioCtx = () => (ctx ??= new AudioContext({ sampleRate: 48000 }));
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 function computePeaks(buffer) {
