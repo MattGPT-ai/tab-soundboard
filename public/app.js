@@ -93,6 +93,7 @@ const stopSounds = (id) => voices.filter((v) => !id || v.id === id).forEach(endV
 
 async function playSound(sound) {
   if (ed) { stopSnip(); draw(); }
+  if ($('press-mode').value === 'single') stopSounds(); // so the same sound starts over
   const voice = { id: sound.id, node: null };
   voices.push(voice);
   if (voices.length > MAX_VOICES) endVoice(voices[0]);
@@ -432,6 +433,8 @@ addEventListener('beforeunload', (e) => { if (recorder || unsaved) e.preventDefa
 
 // ---- Controls ----
 $('profile').onchange = () => { editing = false; showProfile($('profile').value); };
+if (localStorage.getItem('press-mode') === 'single') $('press-mode').value = 'single';
+$('press-mode').onchange = () => localStorage.setItem('press-mode', $('press-mode').value);
 $('stop-all').onclick = () => stopSounds();
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('delete-dialog').open) stopSounds(); });
 $('edit-board').onclick = () => { editing = !editing; renderBoard(); markPlaying(); };
