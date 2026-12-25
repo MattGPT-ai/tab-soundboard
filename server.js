@@ -60,6 +60,31 @@ function cutWav(wav, start, end) {
   header.writeUInt32LE(data.length, 40);
   return { wav: Buffer.concat([header, data]), clipStart: from / rate, clipEnd: to / rate };
 }
+// A combined sound arrives as one line of JSON, { sources, pieces, editableBytes }, then two WAVs:
+// the audio it is made from, and the finished sound. All times are seconds within the first WAV.
+function readCombined(body) {
+  const lineEnd = body.indexOf('\n');
+  let recipe;
+  try { recipe = JSON.parse(body.toString('utf8', 0, lineEnd)); } catch { throw fail(400, 'Invalid JSON'); }
+  const { sources, pieces, editableBytes } = recipe ?? {};
+  if (![sources, pieces].every((list) => Array.isArray(list) && list.length) || !Number.isInteger(editableBytes) || editableBytes < 0) {
+    throw fail(400, 'A combined sound needs sources and pieces');
+  }
+  const split = lineEnd + 1 + editableBytes, editable = body.subarray(lineEnd + 1, split), wav = body.subarray(split);
+  const range = (item, from, to) => {
+    const start = seconds(item?.start), end = seconds(item?.end), slack = 0.001;
+    if (start === null || end === null || end <= start || start < from - slack || end > to + slack) throw fail(400, 'A piece is outside its audio');
+    return { start, end };
+  };
+  const total = cutWav(editable, 0, null).clipEnd;
+  const cleanSources = sources.map((s) => ({ label: cleanText(s?.label), ...range(s, 0, total) }));
+  const cleanPieces = pieces.map((p) => {
+    const source = Number.isInteger(p?.source) && cleanSources[p.source];
+    if (!source) throw fail(400, 'A piece has no source');
+    return { source: p.source, ...range(p, source.start, source.end) };
+  });
+  return { editable, wav, clipEnd: cutWav(wav, 0, null).clipEnd, sources: cleanSources, pieces: cleanPieces };
+}
 function writeSafely(file, data) {
   fs.writeFileSync(file + '.part', data);
   fs.renameSync(file + '.part', file);
@@ -68,6 +93,7 @@ function writeSafely(file, data) {
 // library.json holds { recordings, sounds, profiles }; the audio sits next to it.
 // editable/ has each sound with some extra audio on both sides, under the same file name,
 // so it can be re-trimmed without its recording. clipStart and clipEnd are the cut within it.
+// A sound with `pieces` is a combined one: editable/ has its sources end to end instead.
 function openLibrary(dataDir, legacyDir) {
   const index = path.join(dataDir, 'library.json');
   const dirs = { recordings: path.join(dataDir, 'recordings'), sounds: path.join(dataDir, 'sounds'), editable: path.join(dataDir, 'editable') };
@@ -157,6 +183,15 @@ function createServer({ dataDir, legacyDir, trash = systemTrash() }) {
     }
   }
 
+  // Each save uses new files, so an interrupted one can't pair a recipe with the wrong audio.
+  function writeCombined(id, label, body) {
+    const { editable, wav, clipEnd, sources, pieces } = readCombined(body);
+    const file = fileName(label, `${id}-${newId()}`, 'wav');
+    writeSafely(path.join(dirs.editable, file), editable);
+    writeSafely(path.join(dirs.sounds, file), wav);
+    return { label, file, clipStart: 0, clipEnd, sources, pieces };
+  }
+
   const api = {
     'GET library': () => ({ ...load(), canTrash: Boolean(trash) }),
 
@@ -217,6 +252,7 @@ function createServer({ dataDir, legacyDir, trash = systemTrash() }) {
       const body = await readJson(req);
       const library = load();
       const sound = find(library.sounds, id);
+      if (sound.pieces && ('clipStart' in body || 'clipEnd' in body)) throw fail(400, 'Change the pieces of a combined sound instead');
       if ('label' in body) sound.label = cleanText(body.label);
       if ('clipStart' in body || 'clipEnd' in body) {
         const editable = path.join(dirs.editable, sound.file);
@@ -254,6 +290,26 @@ function createServer({ dataDir, legacyDir, trash = systemTrash() }) {
       library.sounds = library.sounds.filter((s) => s !== sound);
       library.profiles.forEach((p) => { p.soundIds = p.soundIds.filter((x) => x !== id); });
       store(library);
+      return sound;
+    },
+
+    async 'POST combined'({ req, query }) {
+      const id = newId(), label = cleanText(query.get('label'));
+      const sound = { id, recordingId: null, start: null, end: null, ...writeCombined(id, label, await readBody(req, MAX_SOUND)) };
+      const library = load();
+      library.sounds.push(sound);
+      library.profiles.find((p) => p.id === query.get('profileId'))?.soundIds.push(id);
+      store(library);
+      return sound;
+    },
+    async 'PUT combined'({ req, id, query }) {
+      const label = cleanText(query.get('label')), body = await readBody(req, MAX_SOUND);
+      const library = load();
+      const sound = find(library.sounds, id), oldFile = sound.file;
+      if (!sound.pieces) throw fail(400, 'This is not a combined sound');
+      Object.assign(sound, writeCombined(id, label, body));
+      store(library);
+      for (const dir of [dirs.sounds, dirs.editable]) fs.rmSync(path.join(dir, oldFile), { force: true });
       return sound;
     },
 
