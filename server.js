@@ -52,7 +52,7 @@ function openLibrary(dataDir, legacyDir) {
     sounds.forEach((s) => fs.copyFileSync(path.join(legacyDir, s.file), path.join(dirs.sounds, s.file)));
     store({
       recordings: [],
-      sounds: sounds.map(({ id, label, file }) => ({ id, label, file })),
+      sounds: sounds.map(({ id, label, file }) => ({ id, label, file, recordingId: null, start: null, end: null })),
     });
     if (sounds.length) console.log(`Copied ${sounds.length} sound(s) from ${legacyDir}`);
   }
@@ -136,6 +136,7 @@ function createServer({ dataDir, legacyDir }) {
       const library = load();
       const recording = find(library.recordings, id);
       library.recordings = library.recordings.filter((r) => r !== recording);
+      library.sounds.forEach((s) => { if (s.recordingId === id) s.recordingId = null; });
       store(library);
       fs.rmSync(path.join(dirs.recordings, recording.file), { force: true });
       return recording;
@@ -144,9 +145,13 @@ function createServer({ dataDir, legacyDir }) {
     async 'POST sounds'({ req, query }) {
       const id = newId();
       const label = cleanText(query.get('label'));
-      const sound = { id, label, file: fileName(label, id, 'wav') };
+      const sound = {
+        id, label, file: fileName(label, id, 'wav'), recordingId: query.get('recordingId') || null,
+        start: seconds(query.get('start')), end: seconds(query.get('end')),
+      };
       await saveAudio(req, path.join(dirs.sounds, sound.file));
       const library = load();
+      if (!library.recordings.some((r) => r.id === sound.recordingId)) sound.recordingId = null;
       library.sounds.push(sound);
       store(library);
       return sound;

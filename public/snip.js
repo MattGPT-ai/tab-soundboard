@@ -20,7 +20,8 @@ function computePeaks(buffer) {
   return peaks;
 }
 
-function openSnip(recording, buffer) {
+// `select` is an optional { start, end } to open at.
+function openSnip(recording, buffer, select) {
   closeSnip();
   const peaks = computePeaks(buffer), total = buffer.duration;
   const toTime = (p) => (p * PEAK_SIZE) / buffer.sampleRate;
@@ -28,9 +29,11 @@ function openSnip(recording, buffer) {
   let max = 0;
   for (const v of peaks) if (v > max) max = v;
   ed = { recording, buffer, peaks, max: max || 1, start: 0, end: total, head: 0, from: 0, to: total };
-  if (first >= 0) setRange(toTime(first), toTime(last + 1)); // skip silence at the ends
+  if (select) setRange(select.start, select.end);
+  else if (first >= 0) setRange(toTime(first), toTime(last + 1)); // skip silence at the ends
   else setRange(0, total);
   ed.head = ed.start;
+  if (select) zoomToSelection();
   draw();
   return first >= 0; // false when the recording is silent
 }
@@ -133,6 +136,11 @@ function paint(canvas, from, to) {
   const g = canvas.getContext('2d'), rate = ed.buffer.sampleRate;
   const x = (t) => ((t - from) / (to - from)) * w;
   const styles = getComputedStyle(document.documentElement);
+  const accent = getComputedStyle($('record')).backgroundColor;
+
+  g.fillStyle = accent; // ranges already saved as sounds
+  g.globalAlpha = 0.18;
+  for (const s of soundsFrom(ed.recording)) g.fillRect(x(s.start), 0, Math.max(1, x(s.end) - x(s.start)), h);
 
   const perPixel = ((to - from) * rate) / w, coarse = perPixel >= PEAK_SIZE;
   const channels = coarse ? [ed.peaks] : Array.from({ length: ed.buffer.numberOfChannels }, (_, c) => ed.buffer.getChannelData(c));

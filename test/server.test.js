@@ -38,13 +38,15 @@ test('one recording can give several sounds, which outlive it', async (t) => {
   const rec = (await s.call('POST', '/api/recordings?label=Long+one&ext=webm&duration=60', audio)).data;
   const ids = [];
   for (const label of ['One', 'Two']) {
-    const { status, data } = await s.call('POST', `/api/sounds?label=${label}`, audio);
+    const { status, data } = await s.call('POST', `/api/sounds?label=${label}&recordingId=${rec.id}&start=1&end=2.5`, audio);
     assert.equal(status, 201);
+    assert.deepEqual([data.recordingId, data.start, data.end], [rec.id, 1, 2.5]);
     ids.push(data.id);
   }
   await s.call('DELETE', `/api/recordings/${rec.id}`);
   const library = (await s.call('GET', '/api/library')).data;
   assert.equal(library.recordings.length, 0);
+  assert.deepEqual(library.sounds.map((x) => x.recordingId), [null, null]);
   assert.deepEqual(library.sounds.map((x) => x.id), ids);
   assert.deepEqual(fs.readdirSync(path.join(s.dataDir, 'recordings')), []);
   assert.equal(await (await fetch(s.url(`/audio/sounds/${ids[0]}`))).text(), 'RIFFdata');

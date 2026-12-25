@@ -14,6 +14,7 @@ function clock(t, digits = 0) {
   const rounded = Number(t.toFixed(digits)), m = Math.floor(rounded / 60);
   return `${m}:${(rounded - m * 60).toFixed(digits).padStart(digits ? digits + 3 : 2, '0')}`;
 }
+const soundsFrom = (recording) => library.sounds.filter((s) => s.recordingId === recording.id && s.end !== null);
 
 async function api(method, path, body) {
   const res = await fetch('/api/' + path, { method, body: body === undefined || body instanceof Blob ? body : JSON.stringify(body) });
@@ -85,8 +86,19 @@ function soundTools(sound) {
     change('delete it', () => api('DELETE', 'sounds/' + sound.id));
   })];
 }
+function soundRow(sound) {
+  const recording = library.recordings.find((r) => r.id === sound.recordingId);
+  const details = [sound.end !== null && `${(sound.end - sound.start).toFixed(2)} s`, recording && `from ${recording.label}`];
+  const row = el('li', {},
+    soundButton(sound, '', 'Play'),
+    el('span', { className: 'name' }, sound.label, el('small', { textContent: details.filter(Boolean).join(' · ') })));
+  if (recording && sound.end !== null) row.append(button('Show in recording', () => showRecording(recording, sound)));
+  row.append(...soundTools(sound));
+  return row;
+}
 function recordingRow(recording) {
-  const details = [recording.duration !== null && clock(recording.duration), new Date(recording.createdAt).toLocaleString()];
+  const count = soundsFrom(recording).length;
+  const details = [recording.duration !== null && clock(recording.duration), new Date(recording.createdAt).toLocaleString(), `${count} sound${count === 1 ? '' : 's'}`];
   return el('li', {},
     el('span', { className: 'name' }, recording.label, el('small', { textContent: details.filter(Boolean).join(' · ') })),
     button('Snip sounds', () => showRecording(recording)),
@@ -106,16 +118,17 @@ function render() {
   if (ed) {
     ed.recording = library.recordings.find((r) => r.id === ed.recording.id) ?? ed.recording;
     $('snip-title').textContent = ed.recording.label;
+    fillList('snip-list', soundsFrom(ed.recording).map(soundRow), 'None yet. Select a part of the waveform, name it, and save.');
     draw();
   }
   markPlaying(playingId);
 }
 
 // ---- Views: #board, #recordings, #snip/<recording id> ----
-let handoff = null; // what to open next: { id, message }
+let handoff = null; // what to open next: { id, buffer, select, message }
 let routeCount = 0;
-function showRecording(recording, message) {
-  handoff = { id: recording.id, message };
+function showRecording(recording, select, extra) {
+  handoff = { id: recording.id, select, ...extra };
   if (location.hash === '#snip/' + recording.id) route();
   else location.hash = 'snip/' + recording.id;
 }
@@ -127,14 +140,14 @@ async function route() {
   document.querySelectorAll('nav a').forEach((a) => a.toggleAttribute('aria-current', a.hash === '#' + (name === 'snip' ? 'recordings' : name)));
   stopPlayer();
   say('');
-  const { message } = handoff && handoff.id === id ? handoff : {};
+  const { buffer: ready, select, message } = handoff && handoff.id === id ? handoff : {};
   handoff = null;
   const open = ed && ed.recording.id === id ? ed.buffer : null;
   if (name !== 'snip') return closeSnip();
 
   const recording = library.recordings.find((r) => r.id === id);
   if (!recording) { location.hash = 'recordings'; return; }
-  let buffer = open;
+  let buffer = ready || open;
   if (!buffer) {
     closeSnip();
     $('view-snip').hidden = true;
@@ -150,7 +163,7 @@ async function route() {
     if (turn !== routeCount) return; // you moved on while it loaded
     $('view-snip').hidden = false;
   }
-  const hasSound = openSnip(recording, buffer);
+  const hasSound = openSnip(recording, buffer, select);
   $('snip-label').value = '';
   render();
   say(hasSound ? message || '' : 'This recording is silent. Check that "Also share tab audio" was on and the video was playing.');
@@ -168,7 +181,7 @@ async function saveRecording(blob, label, ext, duration = '') {
     library = await api('GET', 'library');
     unsaved = null;
     render();
-    showRecording(recording, 'Recording saved. Now snip the part you want.');
+    showRecording(recording, null, { message: 'Recording saved. Snip as many sounds from it as you like.' });
   } catch (err) {
     const link = el('a', { href: URL.createObjectURL(blob), download: `${label}.${ext}`, textContent: 'Download it' });
     say(`Couldn't save the recording: ${err.message}. `, link, ' so it isn\'t lost, then import it later.');
@@ -232,9 +245,9 @@ $('snip-form').onsubmit = async (e) => {
   e.preventDefault();
   const label = $('snip-label').value.trim();
   if (!label) { say('Name the sound first.'); return $('snip-label').focus(); }
-  const { start, end, buffer } = ed;
+  const { start, end, buffer, recording } = ed;
   $('snip-save').disabled = true;
-  const query = new URLSearchParams({ label });
+  const query = new URLSearchParams({ label, recordingId: recording.id, start, end });
   const sound = await change('save the sound', () => api('POST', 'sounds?' + query, toWav(buffer, start, end)));
   $('snip-save').disabled = false;
   if (!sound) return;
