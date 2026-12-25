@@ -228,6 +228,8 @@ function renderBoard() {
   $('grid').replaceChildren(...sounds.map((sound, i) => {
     const cell = el('div', { className: 'cell' }, padFor(sound));
     if (canEdit) {
+      cell.draggable = true;
+      cell.dataset.id = sound.id;
       cell.append(el('div', { className: 'tools' },
         button('←', () => move(i, -1), { disabled: i === 0, ariaLabel: `Move ${sound.label} earlier` }),
         button('→', () => move(i, 1), { disabled: i === sounds.length - 1, ariaLabel: `Move ${sound.label} later` }),
@@ -248,6 +250,40 @@ function renderBoard() {
     if (!others.length) $('available').append(el('span', { className: 'muted', textContent: 'Every sound is already on this profile.' }));
   }
 }
+
+// Drag a pad to reorder the board: the others make room as it moves, and dropping it saves.
+let dragged = null;
+$('view-board').ondragstart = (e) => {
+  const cell = e.target.closest?.('.cell[draggable]');
+  if (!cell) return;
+  dragged = cell;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', '');
+  setTimeout(() => cell.classList.add('dragging')); // after the browser has taken its picture of the pad
+};
+$('view-board').ondragenter = $('view-board').ondragover = (e) => { // enter too, for a quick flick and release
+  if (!dragged?.isConnected) return; // the board was redrawn meanwhile
+  e.preventDefault();
+  const over = e.target.closest?.('.cell');
+  if (!over || over === dragged) return;
+  const isLater = dragged.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING;
+  if (isLater) over.after(dragged); else over.before(dragged);
+};
+$('view-board').ondrop = async (e) => {
+  const profile = currentProfile();
+  if (!dragged?.isConnected || !profile) return;
+  e.preventDefault();
+  dragged.classList.remove('dragging');
+  dragged = null; // so ending the drag doesn't undo it
+  const ids = [...$('grid').querySelectorAll('.cell')].map((c) => c.dataset.id);
+  if (ids.join() !== profile.soundIds.join() && !await setSounds(profile, ids)) renderBoard();
+};
+$('view-board').ondragend = () => {
+  if (!dragged) return;
+  dragged = null;
+  renderBoard(); // cancelled, so put everything back
+  markPlaying();
+};
 
 // ---- Lists ----
 function renameRecording(item) {

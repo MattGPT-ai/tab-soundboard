@@ -38,6 +38,8 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: 1
 .tools { display: flex; gap: 6px; margin-top: 6px; }
 .tools button { font-size: 13px; padding: 4px 8px; }
 .tools .wide { flex: 1; }
+.cell[draggable] .pad { cursor: grab; }
+.cell.dragging { opacity: .35; }
 
 .list { list-style: none; margin: 0; padding: 0; }
 .list li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
