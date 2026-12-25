@@ -35,7 +35,7 @@ The board has three layers. Each one only points at the layer before it, so noth
 
 ## 5. Overlapping sounds
 
-- Every press starts a new copy of the sound, up to 10 at once. The oldest stops to make room for another.
+- Every press starts a new copy of the sound, up to 5 at once. The oldest stops to make room for another.
 - Stop all, or Esc, silences everything.
 - A limiter keeps stacked sounds from distorting.
 

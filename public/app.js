@@ -57,7 +57,7 @@ async function change(what, action) {
 }
 
 // ---- Playing sounds: several at once, including the same one repeatedly ----
-const MAX_VOICES = 10; // one more than this stops the oldest
+const MAX_VOICES = 5; // one more than this stops the oldest
 const MAX_CACHED = 40;
 let voices = []; // oldest first: { id, node }, where node is null until the audio is ready
 const cache = new Map(); // decoded sounds, so repeat presses start instantly

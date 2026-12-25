@@ -32,7 +32,7 @@ Then open <http://localhost:4444> in Chrome. Set `PORT` to use another port, or 
 2. Click **Record a tab**, choose that tab, and leave "Also share tab audio" on.
 3. Let it play, then come back and click **Stop recording**. The recording is saved and opens for snipping.
 4. Select a part, name it, and click **Save sound**. Repeat for as many as you want.
-5. Go to **Board** and click sounds to play them. Up to 10 can overlap, including the same one pressed repeatedly. **Stop all** or `Esc` silences everything.
+5. Go to **Board** and click sounds to play them. Up to 5 can overlap, including the same one pressed repeatedly. **Stop all** or `Esc` silences everything.
 
 Keys while snipping: `Space` play or pause, `P` play the selection, `I` set the start, `O` set the end.
 
