@@ -161,11 +161,14 @@ function renderPieces() {
     const row = el('li', { className: 'piece' },
       button('Play', () => playPiece(i), { ariaLabel: `Play ${name}` }),
       el('span', { className: 'name' }, `${i + 1}. ${p.source.label}`, el('small', { textContent: `${(sizeOf(p) / rateOf()).toFixed(2)} s` })),
-      button('↑', () => movePiece(i, i - 1), { disabled: i === 0, ariaLabel: `Move ${name} earlier` }),
-      button('↓', () => movePiece(i, i + 1), { disabled: i === pieces.length - 1, ariaLabel: `Move ${name} later` }),
-      button('Repeat', () => changePieces(pieces.toSpliced(i + 1, 0, { ...p }), i + 1), { ariaLabel: `Repeat ${name}` }),
-      button('Remove', () => changePieces(pieces.toSpliced(i, 1)), { disabled: pieces.length === 1, ariaLabel: `Remove ${name}` }));
+      el('span', { className: 'row' },
+        button('↑', () => movePiece(i, i - 1), { disabled: i === 0, ariaLabel: `Move ${name} earlier` }),
+        button('↓', () => movePiece(i, i + 1), { disabled: i === pieces.length - 1, ariaLabel: `Move ${name} later` }),
+        button('Repeat', () => changePieces(pieces.toSpliced(i + 1, 0, { ...p }), i + 1), { ariaLabel: `Repeat ${name}` }),
+        button('Remove', () => changePieces(pieces.toSpliced(i, 1)), { disabled: pieces.length === 1, ariaLabel: `Remove ${name}` })));
+    row.dataset.index = i;
     row.toggleAttribute('aria-current', i === current);
+    row.draggable = pieces.length > 1;
     return row;
   }));
 }
@@ -201,6 +204,10 @@ function initCombine() {
     const sound = library.sounds.find((s) => s.id === $('add-sound').value);
     if (sound) addSound(sound);
   };
+  makeSortable($('piece-list'), '.piece[draggable=true]', (rows, row) => {
+    const from = Number(row.dataset.index), to = rows.indexOf(row);
+    if (from !== to) movePiece(from, to);
+  }, renderPieces);
   $('combine-form').onsubmit = (e) => { e.preventDefault(); saveCombined(); };
   $('combine-cancel').onclick = cancelCombine;
   addEventListener('keydown', (e) => {

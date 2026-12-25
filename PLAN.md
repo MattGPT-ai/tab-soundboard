@@ -38,7 +38,7 @@ The board has three layers. Each one only points at the layer before it, so noth
 
 ## 5. Chop and combine sounds
 
-- Chop opens a sound as a list of pieces to split, move, repeat and remove, with undo. It makes a new sound and leaves the original alone.
+- Chop opens a sound as a list of pieces to split, move (by dragging or with arrows), repeat and remove, with undo. It makes a new sound and leaves the original alone.
 - The browser joins the pieces and the server only stores the result, so a chopped sound works on boards like any other. Reopening it brings back its pieces.
 - It keeps a copy of all the audio it uses, so nothing it was made from has to stay. `sources` and `pieces` in `library.json` are times in seconds within that copy.
 - Any sound can be added to the end. A combined sound is added as its own pieces. To use part of a recording, snip it first; the snip can be deleted afterwards.

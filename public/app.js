@@ -258,39 +258,44 @@ function renderBoard() {
   }
 }
 
-// Drag a pad to reorder the board: the others make room as it moves, and dropping it saves.
-let dragged = null;
-$('view-board').ondragstart = (e) => {
-  const cell = e.target.closest?.('.cell[draggable]');
-  if (!cell) return;
-  dragged = cell;
-  e.dataTransfer.effectAllowed = 'move';
-  e.dataTransfer.setData('text/plain', '');
-  setTimeout(() => cell.classList.add('dragging')); // after the browser has taken its picture of the pad
-};
-$('view-board').ondragenter = $('view-board').ondragover = (e) => { // enter too, for a quick flick and release
-  if (!dragged?.isConnected) return; // the board was redrawn meanwhile
-  e.preventDefault();
-  const over = e.target.closest?.('.cell');
-  if (!over || over === dragged) return;
-  const isLater = dragged.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING;
-  if (isLater) over.after(dragged); else over.before(dragged);
-};
-$('view-board').ondrop = async (e) => {
-  const profile = currentProfile();
-  if (!dragged?.isConnected || !profile) return;
-  e.preventDefault();
-  dragged.classList.remove('dragging');
-  dragged = null; // so ending the drag doesn't undo it
-  const ids = [...$('grid').querySelectorAll('.cell')].map((c) => c.dataset.id);
-  if (ids.join() !== profile.soundIds.join() && !await setSounds(profile, ids)) renderBoard();
-};
-$('view-board').ondragend = () => {
-  if (!dragged) return;
-  dragged = null;
-  renderBoard(); // cancelled, so put everything back
-  markPlaying();
-};
+// Drag to reorder: the other items make room as one moves. `done` gets the items in their new order,
+// and `undo` puts them back when the drag is cancelled.
+function makeSortable(area, itemSelector, done, undo) {
+  let dragged = null;
+  area.ondragstart = (e) => {
+    const item = e.target.closest?.(itemSelector);
+    if (!item) return;
+    dragged = item;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', '');
+    setTimeout(() => item.classList.add('dragging')); // after the browser has taken its picture of it
+  };
+  area.ondragenter = area.ondragover = (e) => { // enter too, for a quick flick and release
+    if (!dragged?.isConnected) return; // redrawn meanwhile
+    e.preventDefault();
+    const over = e.target.closest?.(itemSelector);
+    if (!over || over === dragged) return;
+    const isLater = dragged.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING;
+    if (isLater) over.after(dragged); else over.before(dragged);
+  };
+  area.ondrop = (e) => {
+    if (!dragged?.isConnected) return;
+    e.preventDefault();
+    dragged.classList.remove('dragging');
+    const item = dragged;
+    dragged = null; // so ending the drag doesn't undo it
+    done([...area.querySelectorAll(itemSelector)], item);
+  };
+  area.ondragend = () => {
+    if (!dragged) return;
+    dragged = null;
+    undo();
+  };
+}
+makeSortable($('view-board'), '.cell[draggable]', async (cells) => {
+  const profile = currentProfile(), ids = cells.map((c) => c.dataset.id);
+  if (profile && ids.join() !== profile.soundIds.join() && !await setSounds(profile, ids)) renderBoard();
+}, () => { renderBoard(); markPlaying(); });
 
 // ---- Lists ----
 function renameRecording(item) {
