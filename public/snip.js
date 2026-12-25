@@ -2,7 +2,7 @@
 const PEAK_SIZE = 256; // samples per precomputed peak
 const MIN_CLIP = 0.02, MIN_VIEW = 0.2; // seconds
 
-let ed = null; // { recording or sound, buffer, peaks, start, end, head, from, to }
+let ed = null; // { recording, sound or combining, buffer, peaks, start, end, head, from, to }
 let source = null; // the playing AudioBufferSourceNode, with .offset and .startedAt
 let ctx;
 // A fixed rate: the default follows the speakers, and a headset in a call would lower the quality of saved sounds.
@@ -21,13 +21,18 @@ function computePeaks(buffer) {
   return peaks;
 }
 
-// `item` is { recording } or { sound }; `select` is an optional { start, end } to open at.
-function openSnip(item, buffer, select) {
-  closeSnip();
-  const peaks = computePeaks(buffer), total = buffer.duration;
+function withPeaks(buffer) {
+  const peaks = computePeaks(buffer);
   let max = 0;
   for (const v of peaks) if (v > max) max = v;
-  ed = { ...item, buffer, peaks, max: max || 1, start: 0, end: total, head: 0, from: 0, to: total };
+  return { buffer, peaks, max: max || 1 };
+}
+
+// `item` is { recording }, { sound } or { combining, joins }; `select` is an optional { start, end } to open at.
+function openSnip(item, buffer, select) {
+  closeSnip();
+  const total = buffer.duration;
+  ed = { ...item, ...withPeaks(buffer), start: 0, end: total, head: 0, from: 0, to: total };
   return resetSnip(select);
 }
 // Back to how the editor looks when it opens.
@@ -45,13 +50,22 @@ function resetSnip(select) {
   else setView(0, total);
   return first >= 0; // false when the recording is silent
 }
+// Show changed audio in the same view, keeping the zoom.
+function replaceBuffer(buffer, start, end, head) {
+  stopSnip();
+  const showedAll = ed.to - ed.from >= ed.buffer.duration;
+  Object.assign(ed, withPeaks(buffer), { head: clamp(head, 0, buffer.duration) });
+  setRange(start, end);
+  setView(ed.from, showedAll ? ed.from + buffer.duration : ed.to);
+}
 function closeSnip() {
   stopSnip();
   ed = null;
 }
 
 function setRange(start, end) {
-  const total = ed.buffer.duration, min = Math.min(MIN_CLIP, total);
+  // Pieces can be shorter than a snip, and selecting one mustn't take in its neighbour.
+  const total = ed.buffer.duration, min = Math.min(ed.combining ? 1 / ed.buffer.sampleRate : MIN_CLIP, total);
   ed.start = clamp(start || 0, 0, total - min);
   ed.end = clamp(end || 0, ed.start + min, total);
   $('start').value = ed.start.toFixed(2);
@@ -186,6 +200,7 @@ function paint(canvas, from, to) {
     g.fillRect(px, (h - bar) / 2, 1, bar);
   }
   g.globalAlpha = 1;
+  for (const t of ed.joins ?? []) g.fillRect(x(t) - scale / 2, 0, Math.max(1, scale), h);
   return { g, w, h, x, scale, edge: styles.getPropertyValue('--edge') };
 }
 function draw() {

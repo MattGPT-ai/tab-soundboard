@@ -117,6 +117,56 @@ test('a sound can be made shorter or longer after its recording is gone', async 
   assert.deepEqual(await bytes(url), wav(1450, 1800));
 });
 
+test('a combined sound keeps its recipe and its own audio', async (t) => {
+  const s = await start(t);
+  const profile = (await s.call('GET', '/api/library')).data.profiles[0];
+  const body = (recipe, editable, finished) => Buffer.concat([Buffer.from(JSON.stringify({ editableBytes: editable.length, ...recipe }) + '\n'), editable, finished]);
+  const recipe = {
+    sources: [{ label: 'A', start: 0, end: 2 }, { label: 'B', start: 2, end: 3 }],
+    pieces: [{ source: 1, start: 2, end: 2.5 }, { source: 0, start: 1, end: 2 }],
+  };
+  const made = await s.call('POST', `/api/combined?label=Mix&profileId=${profile.id}`, body(recipe, wav(0, 300), wav(0, 150)));
+  assert.equal(made.status, 201);
+  const { id, file } = made.data;
+  assert.deepEqual({ sources: made.data.sources, pieces: made.data.pieces, clipStart: made.data.clipStart, clipEnd: made.data.clipEnd }, { ...recipe, clipStart: 0, clipEnd: 1.5 });
+  assert.deepEqual(await bytes(s.url(`/audio/sounds/${id}`)), wav(0, 150));
+  assert.deepEqual(await bytes(s.url(`/audio/editable/${id}`)), wav(0, 300));
+
+  const changed = { ...recipe, pieces: [recipe.pieces[1]] };
+  assert.equal((await s.call('PUT', `/api/combined/${id}?label=Shorter&file=${file}`, body(changed, wav(0, 300), wav(100, 200)))).status, 200);
+  await s.restart();
+  const library = (await s.call('GET', '/api/library')).data;
+  assert.deepEqual([library.sounds[0].id, library.sounds[0].label, library.sounds[0].pieces], [id, 'Shorter', changed.pieces]);
+  assert.deepEqual(library.profiles[0].soundIds, [id]);
+  assert.notEqual(library.sounds[0].file, file);
+  for (const dir of ['sounds', 'editable']) assert.deepEqual(fs.readdirSync(path.join(s.dataDir, dir)), [library.sounds[0].file]);
+
+  // Another tab still has the first version open
+  const files = () => ['sounds', 'editable'].map((dir) => fs.readdirSync(path.join(s.dataDir, dir)));
+  const filesBefore = files();
+  assert.equal((await s.call('PUT', `/api/combined/${id}?label=Stale&file=${file}`, body(recipe, wav(0, 300), wav(0, 150)))).status, 409);
+  const race = await Promise.all(['X', 'Y'].map((label) => s.call('PUT', `/api/combined/${id}?label=${label}&file=${library.sounds[0].file}`, body(changed, wav(0, 300), wav(100, 200)))));
+  assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+  assert.deepEqual(files().map((list) => list.length), filesBefore.map((list) => list.length)); // the refused save left nothing behind
+  assert.deepEqual(await bytes(s.url(`/audio/sounds/${id}`)), wav(100, 200));
+
+  const refused = async (p, method, data) => assert.equal((await s.call(method, p, data)).status, 400);
+  await refused(`/api/sounds/${id}`, 'PATCH', { clipStart: 0, clipEnd: 1 });
+  assert.equal((await s.call('PATCH', `/api/sounds/${id}`, { label: 'Renamed' })).data.label, 'Renamed');
+  const bad = (change) => refused('/api/combined?label=Bad', 'POST', body({ ...recipe, ...change }, wav(0, 300), wav(0, 150)));
+  await bad({ pieces: [] });
+  await bad({ pieces: [{ source: 5, start: 0, end: 1 }] });
+  await bad({ pieces: [{ source: 0, start: 1, end: 2.5 }] }); // runs into the next source
+  await bad({ pieces: [{ source: 0, start: 1, end: 1 }] });
+  await bad({ sources: [{ label: 'A', start: 0, end: 9 }] });
+  await bad({ editableBytes: 1e9 });
+  await refused('/api/combined?label=Bad', 'POST', Buffer.from('nonsense'));
+  const plain = (await s.call('POST', '/api/sounds?label=Plain', audio)).data;
+  await refused(`/api/combined/${plain.id}?label=X`, 'PUT', body(recipe, wav(0, 300), wav(0, 150)));
+  await s.call('DELETE', `/api/sounds/${id}`);
+  assert.deepEqual(fs.readdirSync(path.join(s.dataDir, 'editable')), [plain.file]);
+});
+
 test('older sounds become editable without changing', async (t) => {
   const s = await start(t, { legacy: [{ id: 'abc', label: 'Old', file: 'old-abc.wav' }] });
   const before = await bytes(s.url('/audio/sounds/abc'));

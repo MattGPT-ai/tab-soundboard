@@ -14,6 +14,7 @@ const MAX_JSON = 1024 ** 2;
 const PAGES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/combine.js': ['combine.js', 'text/javascript; charset=utf-8'],
   '/snip.js': ['snip.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/fonts/archivo.woff2': ['fonts/archivo.woff2', 'font/woff2'],
