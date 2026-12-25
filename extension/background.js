@@ -3,16 +3,19 @@
 const BOARD = 'http://localhost:4444/';
 const BOARD_TABS = ['http://localhost:4444/*', 'http://127.0.0.1:4444/*'];
 
+// The icon shows what a click will do: a round record button, or a square stop button.
 const STATES = {
-  recording: { text: 'REC', color: '#c62a2f', title: 'Stop recording' },
-  saved: { text: '✓', color: '#1f7a3d', title: 'Saved. Click to record this tab' },
-  idle: { text: '', color: '#666666', title: 'Record this tab' },
+  recording: { icon: 'stop', text: '', color: '#666666', title: 'Stop recording' },
+  saved: { icon: 'icon', text: '✓', color: '#1f7a3d', title: 'Saved. Click to record this tab' },
+  idle: { icon: 'icon', text: '', color: '#666666', title: 'Record this tab' },
 };
-function show({ text, color, title }) {
+function show({ icon, text, color, title }) {
+  if (icon) chrome.action.setIcon({ path: { 32: `/${icon}32.png`, 128: `/${icon}128.png` } });
   chrome.action.setBadgeText({ text });
   chrome.action.setBadgeBackgroundColor({ color });
   chrome.action.setTitle({ title });
 }
+// Leaves the icon alone, since a problem doesn't start or stop anything.
 const showProblem = (title) => show({ text: '!', color: '#b35900', title });
 
 async function inBoard(tabId, func, args = []) {
