@@ -40,16 +40,19 @@ $('max-voices').onchange = () => setSetting('maxVoices', Math.round(clamp(+$('ma
 applySettings();
 
 async function api(method, path, body) {
+  if (window.backend) return backend.call(method, path, body); // the iPhone app
   const res = await fetch('/api/' + path, { method, body: body === undefined || body instanceof Blob ? body : JSON.stringify(body) });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error);
   return data;
 }
-async function loadAudio(kind, id) {
-  const res = await fetch(`/audio/${kind}/${id}`);
+async function fetchAudio(kind, id, version = '') {
+  if (window.backend) return backend.audio(kind, id);
+  const res = await fetch(`/audio/${kind}/${id}${version}`);
   if (!res.ok) throw new Error((await res.json()).error);
-  return audioCtx().decodeAudioData(await res.arrayBuffer());
+  return res.arrayBuffer();
 }
+const loadAudio = async (kind, id, version) => audioCtx().decodeAudioData(await fetchAudio(kind, id, version));
 // A range plus the extra audio around it, ready to send
 function withExtra(buffer, start, end) {
   const from = Math.max(0, start - EXTRA), to = Math.min(buffer.duration, end + EXTRA);
@@ -59,7 +62,7 @@ function withExtra(buffer, start, end) {
 async function addExtra(sound, recordingBuffer) {
   const { wav, clipStart = '', clipEnd = '' } = recordingBuffer
     ? withExtra(recordingBuffer, sound.start, sound.end)
-    : { wav: await (await fetch('/audio/sounds/' + sound.id)).blob() };
+    : { wav: new Blob([await fetchAudio('sounds', sound.id)]) };
   return api('PUT', `sounds/${sound.id}?` + new URLSearchParams({ clipStart, clipEnd }), wav);
 }
 async function refresh() {
@@ -88,10 +91,10 @@ function buildOutput(ac) {
   limiter.connect(level).connect(ac.destination);
   return limiter;
 }
-const versionOf = (sound) => `${sound.id}?v=${sound.clipStart}-${sound.clipEnd}`; // changes when the sound is edited
+const versionOf = (sound) => `?v=${sound.clipStart}-${sound.clipEnd}`; // changes when the sound is edited
 function decoded(sound) {
-  const key = versionOf(sound);
-  const audio = cache.get(key) ?? loadAudio('sounds', key);
+  const key = sound.id + versionOf(sound);
+  const audio = cache.get(key) ?? loadAudio('sounds', sound.id, versionOf(sound));
   cache.delete(key);
   cache.set(key, audio); // most recently used last
   audio.catch(() => cache.delete(key));
@@ -156,7 +159,7 @@ async function playSound(sound) {
 // A sound's waveform as an SVG path of upright bars, in a 100 x 40 box
 const shapes = new Map();
 async function shapeOf(sound, bars) {
-  const key = `${versionOf(sound)}/${bars}`;
+  const key = `${sound.id}${versionOf(sound)}/${bars}`;
   if (!shapes.has(key)) {
     const data = (await decoded(sound)).getChannelData(0), peaks = new Array(bars).fill(0);
     for (let i = 0; i < data.length; i++) {
@@ -529,13 +532,22 @@ window.tabRecorder = {
 $('record').onclick = () => record(false);
 $('record-other').onclick = () => record(true);
 
+async function importFile(file) {
+  const [, name, ext] = file.name.match(/^(.*?)(?:\.([^.]*))?$/), label = name || 'Imported audio';
+  if (!file.type.startsWith('video/')) return saveRecording(file, label, (ext || '').toLowerCase());
+  // Keep just the sound of a video, such as an iPhone screen recording.
+  say('Taking the sound from the video…');
+  try {
+    const buffer = await audioCtx().decodeAudioData(await file.arrayBuffer());
+    await saveRecording(toWav(buffer, 0, buffer.duration), label, 'wav', buffer.duration);
+  } catch { say("Couldn't find any sound in that video."); }
+}
 $('import').onclick = () => $('file').click();
 $('file').onchange = () => {
   const file = $('file').files[0];
   $('file').value = '';
   if (!file || (unsaved && !confirm('The last recording was not saved. Discard it?'))) return;
-  const [, name, ext] = file.name.match(/^(.*?)(?:\.([^.]*))?$/);
-  saveRecording(file, name || 'Imported audio', (ext || '').toLowerCase());
+  importFile(file);
 };
 addEventListener('beforeunload', (e) => { if (recorder || unsaved) e.preventDefault(); });
 
