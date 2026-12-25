@@ -362,7 +362,7 @@ async function route() {
   handoff = null;
   const open = !editingSound && ed?.recording && ed.recording.id === id ? ed.buffer : null;
   if (name !== 'snip') return closeSnip();
-  $('snip-form').hidden = $('snip-sounds').hidden = $('delete-recording').hidden = editingSound;
+  $('snip-form').hidden = $('snip-sounds').hidden = $('rename-recording').hidden = $('delete-recording').hidden = editingSound;
   $('edit-form').hidden = !editingSound;
   if (editingSound) return openSound(id, turn);
 
@@ -587,6 +587,7 @@ $('edit-form').onsubmit = async (e) => {
   if (saved && ed?.sound === sound) leaveEditor(cameFrom, `Saved "${saved.label}".`);
 };
 $('edit-cancel').onclick = () => leaveEditor(cameFrom);
+$('rename-recording').onclick = () => renameRecording(ed.recording);
 $('delete-recording').onclick = () => deleteRecording(ed.recording);
 
 $('display-wave').append(waveSvg());
