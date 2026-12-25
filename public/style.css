@@ -60,7 +60,10 @@ html:not([data-extension]) #extension-on, [data-extension] #extension-off { disp
 #wave, #overview { outline: 0 solid var(--range); display: block; width: 100%; touch-action: none; background: var(--card); border-radius: 8px; }
 #wave { height: 170px; cursor: crosshair; }
 #overview { height: 36px; margin: 6px 0 14px; cursor: grab; }
-#snip-label, #edit-label { flex: 1; min-width: 200px; }
+.piece[aria-current] { box-shadow: inset 4px 0 var(--edge); }
+.list .piece { padding-inline: 12px; }
+#piece-list { margin-bottom: 14px; }
+#snip-label, #edit-label, #combine-label { flex: 1; min-width: 200px; }
 
 dialog { border: 1px solid var(--line); border-radius: 12px; padding: 20px; width: min(480px, calc(100vw - 32px)); }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
