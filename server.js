@@ -18,9 +18,9 @@ const PAGES = {
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const newId = () => randomUUID().slice(0, 8);
 
-function cleanText(value) {
+function cleanText(value, name = 'label') {
   const text = typeof value === 'string' ? value.trim().slice(0, 100) : '';
-  if (!text) throw fail(400, 'A label is required');
+  if (!text) throw fail(400, `A ${name} is required`);
   return text;
 }
 function seconds(value) {
@@ -32,7 +32,7 @@ function fileName(label, id, ext) {
   return `${slug || 'audio'}-${id}.${ext}`;
 }
 
-// library.json holds { recordings, sounds }; the audio sits next to it.
+// library.json holds { recordings, sounds, profiles }; the audio sits next to it.
 function openLibrary(dataDir, legacyDir) {
   const index = path.join(dataDir, 'library.json');
   const dirs = { recordings: path.join(dataDir, 'recordings'), sounds: path.join(dataDir, 'sounds') };
@@ -53,6 +53,7 @@ function openLibrary(dataDir, legacyDir) {
     store({
       recordings: [],
       sounds: sounds.map(({ id, label, file }) => ({ id, label, file, recordingId: null, start: null, end: null })),
+      profiles: [{ id: newId(), name: 'Main', soundIds: sounds.map((s) => s.id) }],
     });
     if (sounds.length) console.log(`Copied ${sounds.length} sound(s) from ${legacyDir}`);
   }
@@ -153,6 +154,7 @@ function createServer({ dataDir, legacyDir }) {
       const library = load();
       if (!library.recordings.some((r) => r.id === sound.recordingId)) sound.recordingId = null;
       library.sounds.push(sound);
+      library.profiles.find((p) => p.id === query.get('profileId'))?.soundIds.push(id);
       store(library);
       return sound;
     },
@@ -168,9 +170,38 @@ function createServer({ dataDir, legacyDir }) {
       const library = load();
       const sound = find(library.sounds, id);
       library.sounds = library.sounds.filter((s) => s !== sound);
+      library.profiles.forEach((p) => { p.soundIds = p.soundIds.filter((x) => x !== id); });
       store(library);
       fs.rmSync(path.join(dirs.sounds, sound.file), { force: true });
       return sound;
+    },
+
+    async 'POST profiles'({ req }) {
+      const profile = { id: newId(), name: cleanText((await readJson(req)).name, 'name'), soundIds: [] };
+      const library = load();
+      library.profiles.push(profile);
+      store(library);
+      return profile;
+    },
+    async 'PATCH profiles'({ req, id }) {
+      const body = await readJson(req);
+      const library = load();
+      const profile = find(library.profiles, id);
+      if ('name' in body) profile.name = cleanText(body.name, 'name');
+      if ('soundIds' in body) {
+        if (!Array.isArray(body.soundIds)) throw fail(400, 'soundIds must be a list');
+        const known = new Set(library.sounds.map((s) => s.id));
+        profile.soundIds = [...new Set(body.soundIds)].filter((x) => known.has(x));
+      }
+      store(library);
+      return profile;
+    },
+    'DELETE profiles'({ id }) { // the sounds themselves are kept
+      const library = load();
+      const profile = find(library.profiles, id);
+      library.profiles = library.profiles.filter((p) => p !== profile);
+      store(library);
+      return profile;
     },
   };
 

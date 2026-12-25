@@ -239,7 +239,7 @@ function initSnip() {
   addEventListener('resize', draw);
   addEventListener('keydown', (e) => {
     if (!ed || $('view-snip').hidden || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-    if (e.target.closest('input') || (e.key === ' ' && e.target.closest('button, a'))) return;
+    if (e.target.closest('input, select') || (e.key === ' ' && e.target.closest('button, a'))) return;
     const action = { ' ': togglePlay, p: playSelection, i: markStart, o: markEnd }[e.key.toLowerCase()];
     if (!action) return;
     e.preventDefault();

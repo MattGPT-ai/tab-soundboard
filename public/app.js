@@ -1,6 +1,7 @@
 // Views, playback and recording. The waveform editor is in snip.js.
 const $ = (id) => document.getElementById(id);
-let library = { recordings: [], sounds: [] };
+let library = { recordings: [], sounds: [], profiles: [] };
+let editing = false;
 
 function say(text, ...nodes) { $('status').replaceChildren(text, ...nodes); }
 function el(tag, props = {}, ...children) {
@@ -59,11 +60,54 @@ function soundButton(sound, className = '', text = sound.label) {
   return b;
 }
 
-// ---- Board ----
+// ---- Profiles ----
+const ALL = 'all';
+const currentProfile = () => library.profiles.find((p) => p.id === $('profile').value);
+function fillProfiles(select, extra) {
+  const wanted = select.value || localStorage.getItem('profile');
+  select.replaceChildren(...library.profiles.map((p) => new Option(p.name, p.id)), extra);
+  select.value = [...select.options].some((o) => o.value === wanted) ? wanted : select.options[0].value;
+}
+function showProfile(id) {
+  localStorage.setItem('profile', id);
+  $('profile').value = $('snip-profile').value = id;
+  render();
+}
+const setSounds = (profile, soundIds) => change('update the profile', () => api('PATCH', 'profiles/' + profile.id, { soundIds }));
+
 function renderBoard() {
-  $('grid').replaceChildren(...library.sounds.map((sound) => soundButton(sound, 'pad')));
-  if (!library.sounds.length) {
-    $('grid').append(el('p', { className: 'muted', textContent: 'No sounds yet. Click Record a tab to capture some audio, then snip sounds out of it.' }));
+  const profile = currentProfile(), byId = new Map(library.sounds.map((s) => [s.id, s]));
+  const sounds = profile ? profile.soundIds.map((id) => byId.get(id)) : library.sounds;
+  const canEdit = editing && profile;
+  $('edit-board').textContent = editing ? 'Done' : 'Edit';
+  $('edit-board').setAttribute('aria-pressed', editing);
+  $('edit-board').disabled = !profile;
+  $('profile-tools').hidden = $('adder').hidden = !canEdit;
+
+  const move = (i, by) => {
+    const ids = [...profile.soundIds];
+    [ids[i], ids[i + by]] = [ids[i + by], ids[i]];
+    setSounds(profile, ids);
+  };
+  $('grid').replaceChildren(...sounds.map((sound, i) => {
+    const cell = el('div', {}, soundButton(sound, 'pad'));
+    if (canEdit) {
+      cell.append(el('div', { className: 'tools' },
+        button('←', () => move(i, -1), { disabled: i === 0, ariaLabel: `Move ${sound.label} earlier` }),
+        button('→', () => move(i, 1), { disabled: i === sounds.length - 1, ariaLabel: `Move ${sound.label} later` }),
+        button('Remove', () => setSounds(profile, profile.soundIds.filter((id) => id !== sound.id)))));
+    }
+    return cell;
+  }));
+  if (!sounds.length) {
+    $('grid').append(el('p', { className: 'muted', textContent: library.sounds.length
+      ? 'This profile is empty. Click Edit to add sounds.'
+      : 'No sounds yet. Click Record a tab to capture some audio, then snip sounds out of it.' }));
+  }
+  if (canEdit) {
+    const others = library.sounds.filter((s) => !profile.soundIds.includes(s.id));
+    $('available').replaceChildren(...others.map((s) => button('+ ' + s.label, () => setSounds(profile, [...profile.soundIds, s.id]))));
+    if (!others.length) $('available').append(el('span', { className: 'muted', textContent: 'Every sound is already on this profile.' }));
   }
 }
 
@@ -74,13 +118,14 @@ function rename(kind, item) {
 }
 function soundRow(sound) {
   const recording = library.recordings.find((r) => r.id === sound.recordingId);
-  const details = [sound.end !== null && `${(sound.end - sound.start).toFixed(2)} s`, recording && `from ${recording.label}`];
+  const on = library.profiles.filter((p) => p.soundIds.includes(sound.id)).map((p) => p.name);
+  const details = [sound.end !== null && `${(sound.end - sound.start).toFixed(2)} s`, recording && `from ${recording.label}`, on.length ? `on ${on.join(', ')}` : 'not on a profile'];
   const row = el('li', {},
     soundButton(sound, '', 'Play'),
     el('span', { className: 'name' }, sound.label, el('small', { textContent: details.filter(Boolean).join(' · ') })));
   if (recording && sound.end !== null) row.append(button('Show in recording', () => showRecording(recording, sound)));
   row.append(button('Rename', () => rename('sounds', sound)), button('Delete', () => {
-    if (!confirm(`Delete "${sound.label}"?`)) return;
+    if (!confirm(`Delete "${sound.label}"? It will be removed from every profile.`)) return;
     if (playingId === sound.id) stopPlayer();
     change('delete it', () => api('DELETE', 'sounds/' + sound.id));
   }));
@@ -103,6 +148,8 @@ function fillList(id, rows, empty) {
 }
 
 function render() {
+  fillProfiles($('profile'), new Option('All sounds', ALL));
+  fillProfiles($('snip-profile'), new Option('No profile', ALL));
   renderBoard();
   fillList('sound-list', library.sounds.map(soundRow), 'No sounds yet.');
   fillList('recording-list', library.recordings.map(recordingRow).reverse(), 'No recordings yet.');
@@ -231,13 +278,31 @@ $('file').onchange = () => {
 addEventListener('beforeunload', (e) => { if (recorder || unsaved) e.preventDefault(); });
 
 // ---- Controls ----
+$('profile').onchange = () => { editing = false; showProfile($('profile').value); };
+$('edit-board').onclick = () => { editing = !editing; renderBoard(); markPlaying(playingId); };
+$('new-profile').onclick = async () => {
+  const name = prompt('Profile name');
+  if (!name?.trim()) return;
+  const profile = await change('create the profile', () => api('POST', 'profiles', { name }));
+  if (profile) { editing = true; showProfile(profile.id); }
+};
+$('rename-profile').onclick = () => {
+  const profile = currentProfile(), name = prompt('Profile name', profile.name);
+  if (name?.trim()) change('rename the profile', () => api('PATCH', 'profiles/' + profile.id, { name }));
+};
+$('delete-profile').onclick = () => {
+  const profile = currentProfile();
+  if (!confirm(`Delete the profile "${profile.name}"? Its sounds stay in your library.`)) return;
+  editing = false;
+  change('delete the profile', () => api('DELETE', 'profiles/' + profile.id));
+};
 $('snip-form').onsubmit = async (e) => {
   e.preventDefault();
-  const label = $('snip-label').value.trim();
+  const label = $('snip-label').value.trim(), profileId = $('snip-profile').value;
   if (!label) { say('Name the sound first.'); return $('snip-label').focus(); }
   const { start, end, buffer, recording } = ed;
   $('snip-save').disabled = true;
-  const query = new URLSearchParams({ label, recordingId: recording.id, start, end });
+  const query = new URLSearchParams({ label, recordingId: recording.id, start, end, profileId });
   const sound = await change('save the sound', () => api('POST', 'sounds?' + query, toWav(buffer, start, end)));
   $('snip-save').disabled = false;
   if (!sound) return;

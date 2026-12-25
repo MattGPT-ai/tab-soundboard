@@ -36,9 +36,10 @@ const audio = Buffer.from('RIFFdata');
 test('one recording can give several sounds, which outlive it', async (t) => {
   const s = await start(t);
   const rec = (await s.call('POST', '/api/recordings?label=Long+one&ext=webm&duration=60', audio)).data;
+  const profile = (await s.call('GET', '/api/library')).data.profiles[0];
   const ids = [];
   for (const label of ['One', 'Two']) {
-    const { status, data } = await s.call('POST', `/api/sounds?label=${label}&recordingId=${rec.id}&start=1&end=2.5`, audio);
+    const { status, data } = await s.call('POST', `/api/sounds?label=${label}&recordingId=${rec.id}&start=1&end=2.5&profileId=${profile.id}`, audio);
     assert.equal(status, 201);
     assert.deepEqual([data.recordingId, data.start, data.end], [rec.id, 1, 2.5]);
     ids.push(data.id);
@@ -47,15 +48,30 @@ test('one recording can give several sounds, which outlive it', async (t) => {
   const library = (await s.call('GET', '/api/library')).data;
   assert.equal(library.recordings.length, 0);
   assert.deepEqual(library.sounds.map((x) => x.recordingId), [null, null]);
-  assert.deepEqual(library.sounds.map((x) => x.id), ids);
+  assert.deepEqual(library.profiles[0].soundIds, ids);
   assert.deepEqual(fs.readdirSync(path.join(s.dataDir, 'recordings')), []);
   assert.equal(await (await fetch(s.url(`/audio/sounds/${ids[0]}`))).text(), 'RIFFdata');
+});
+
+test('profiles share sounds, keep their order, and persist', async (t) => {
+  const s = await start(t);
+  const [a, b] = [(await s.call('POST', '/api/sounds?label=A', audio)).data.id, (await s.call('POST', '/api/sounds?label=B', audio)).data.id];
+  const p = (await s.call('POST', '/api/profiles', { name: 'Party' })).data;
+  await s.call('PATCH', `/api/profiles/${p.id}`, { soundIds: [b, a, a, 'nope'] });
+  await s.restart();
+  const saved = (await s.call('GET', '/api/library')).data.profiles.find((x) => x.id === p.id);
+  assert.deepEqual(saved.soundIds, [b, a]);
+  await s.call('DELETE', `/api/sounds/${b}`);
+  assert.deepEqual((await s.call('GET', '/api/library')).data.profiles.find((x) => x.id === p.id).soundIds, [a]);
+  await s.call('DELETE', `/api/profiles/${p.id}`);
+  assert.equal((await s.call('GET', '/api/library')).data.sounds.length, 1);
 });
 
 test('first-version sounds are copied once, originals untouched', async (t) => {
   const s = await start(t, { legacy: [{ id: 'abc', label: 'Old', file: 'old-abc.wav' }] });
   const library = (await s.call('GET', '/api/library')).data;
   assert.equal(library.sounds[0].label, 'Old');
+  assert.deepEqual(library.profiles[0].soundIds, ['abc']);
   await s.call('DELETE', '/api/sounds/abc');
   await s.restart();
   assert.equal((await s.call('GET', '/api/library')).data.sounds.length, 0);
@@ -69,7 +85,7 @@ test('bad requests are refused', async (t) => {
   assert.equal(status, 403);
   assert.equal((await s.call('POST', '/api/sounds?label=', audio)).status, 400);
   assert.equal((await s.call('POST', '/api/recordings?label=Empty')).status, 400);
-  assert.equal((await s.call('PATCH', '/api/sounds/nope', { label: 'x' })).status, 404);
+  assert.equal((await s.call('PATCH', '/api/profiles/nope', { name: 'x' })).status, 404);
   assert.equal((await s.call('GET', '/audio/sounds/..%2f..%2fserver.js')).status, 404);
   assert.equal((await s.call('GET', '/constructor')).status, 404);
   assert.deepEqual((await s.call('GET', '/api/library')).data.sounds, []);

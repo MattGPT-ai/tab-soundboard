@@ -21,7 +21,20 @@
 
 <main>
   <section id="view-board" hidden>
+    <div class="row bar">
+      <label>Profile <select id="profile"></select></label>
+      <button id="new-profile">New profile</button>
+      <button id="edit-board" aria-pressed="false">Edit</button>
+      <span id="profile-tools" class="row" hidden>
+        <button id="rename-profile">Rename profile</button>
+        <button id="delete-profile">Delete profile</button>
+      </span>
+    </div>
     <div id="grid"></div>
+    <div id="adder" hidden>
+      <h2>Add to this profile</h2>
+      <div id="available" class="row"></div>
+    </div>
   </section>
 
   <section id="view-sounds" hidden><ul id="sound-list" class="list"></ul></section>
@@ -49,6 +62,7 @@
     </div>
     <form id="snip-form" class="row bar" novalidate>
       <input id="snip-label" placeholder="Name this sound" aria-label="Name this sound" maxlength="100">
+      <label>Add to <select id="snip-profile"></select></label>
       <button id="snip-save" class="primary">Save sound</button>
     </form>
     <p class="muted">Drag on the waveform to select. Drag an edge to adjust it. Click to move the playhead. Scroll to zoom, or sideways to pan.
