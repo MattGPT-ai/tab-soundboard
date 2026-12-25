@@ -133,13 +133,22 @@ test('a combined sound keeps its recipe and its own audio', async (t) => {
   assert.deepEqual(await bytes(s.url(`/audio/editable/${id}`)), wav(0, 300));
 
   const changed = { ...recipe, pieces: [recipe.pieces[1]] };
-  assert.equal((await s.call('PUT', `/api/combined/${id}?label=Shorter`, body(changed, wav(0, 300), wav(100, 200)))).status, 200);
+  assert.equal((await s.call('PUT', `/api/combined/${id}?label=Shorter&file=${file}`, body(changed, wav(0, 300), wav(100, 200)))).status, 200);
   await s.restart();
   const library = (await s.call('GET', '/api/library')).data;
   assert.deepEqual([library.sounds[0].id, library.sounds[0].label, library.sounds[0].pieces], [id, 'Shorter', changed.pieces]);
   assert.deepEqual(library.profiles[0].soundIds, [id]);
   assert.notEqual(library.sounds[0].file, file);
   for (const dir of ['sounds', 'editable']) assert.deepEqual(fs.readdirSync(path.join(s.dataDir, dir)), [library.sounds[0].file]);
+
+  // Another tab still has the first version open
+  const files = () => ['sounds', 'editable'].map((dir) => fs.readdirSync(path.join(s.dataDir, dir)));
+  const filesBefore = files();
+  assert.equal((await s.call('PUT', `/api/combined/${id}?label=Stale&file=${file}`, body(recipe, wav(0, 300), wav(0, 150)))).status, 409);
+  const race = await Promise.all(['X', 'Y'].map((label) => s.call('PUT', `/api/combined/${id}?label=${label}&file=${library.sounds[0].file}`, body(changed, wav(0, 300), wav(100, 200)))));
+  assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+  assert.deepEqual(files().map((list) => list.length), filesBefore.map((list) => list.length)); // the refused save left nothing behind
+  assert.deepEqual(await bytes(s.url(`/audio/sounds/${id}`)), wav(100, 200));
 
   const refused = async (p, method, data) => assert.equal((await s.call(method, p, data)).status, 400);
   await refused(`/api/sounds/${id}`, 'PATCH', { clipStart: 0, clipEnd: 1 });

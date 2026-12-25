@@ -210,15 +210,26 @@
       },
       async 'PUT combined'({ body, id, query }) {
         const label = cleanText(query.get('label'));
-        if (!find((await load()).sounds, id).pieces) throw fail(400, 'This is not a combined sound');
+        // `file` is the version that was opened, so that saving can't undo changes made in another tab.
+        const oldFile = query.get('file');
+        const findOpened = (library) => {
+          const sound = find(library.sounds, id);
+          if (!sound.pieces) throw fail(400, 'This is not a combined sound');
+          if (sound.file !== oldFile) throw fail(409, 'it was changed in another tab. Cancel, then open it again');
+          return sound;
+        };
+        findOpened(await load());
         const saved = await writeCombined(id, label, body);
-        let oldFile;
+        const remove = (file) => storage.discard([['sounds', file], ['editable', file]], false).catch(console.error); // leftovers do no harm
+        let opened;
         const sound = await update((library) => {
-          const current = find(library.sounds, id);
-          oldFile = current.file;
-          return Object.assign(current, saved);
+          opened = findOpened(library);
+          return Object.assign(opened, saved);
+        }).catch(async (err) => {
+          if (!opened) await remove(saved.file); // changed or deleted meanwhile, so nothing uses the new files
+          throw err;
         });
-        await storage.discard([['sounds', oldFile], ['editable', oldFile]], false);
+        await remove(oldFile);
         return sound;
       },
 

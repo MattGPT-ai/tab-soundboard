@@ -66,7 +66,7 @@ function packSources(pieces, extra) {
 }
 
 // ---- The view ----
-let draft = null; // { id, label, isNew, pieces, current, undo }, kept until saved or cancelled
+let draft = null; // { id, file, label, isNew, pieces, current, undo }, kept until saved or cancelled
 let busy = false; // saving, or loading a sound to add
 const isUnsaved = () => Boolean(draft?.undo.length);
 const rateOf = () => audioCtx().sampleRate;
@@ -87,6 +87,13 @@ async function whileLocked(action) {
   }
 }
 
+// The sound as it is now: another tab may have changed it
+async function latest(sound) {
+  await refresh();
+  const found = library.sounds.find((s) => s.id === sound.id);
+  if (!found) throw new Error('it was deleted');
+  return found;
+}
 // A sound as pieces: one for a plain sound, or all of a combined one's
 async function piecesOf(sound) {
   if (!isEditable(sound)) sound = await makeEditable(sound);
@@ -98,9 +105,10 @@ async function piecesOf(sound) {
 }
 async function openCombine(sound, turn) {
   if (draft?.id !== sound.id || !(isUnsaved() || busy)) { // without changes, start from how the sound is now
+    sound = await latest(sound);
     const pieces = await piecesOf(sound);
     if (turn !== routeCount) return false; // you moved on while it loaded
-    draft = { id: sound.id, label: sound.label, isNew: !sound.pieces, pieces, current: -1, undo: [] };
+    draft = { id: sound.id, file: sound.file, label: sound.label, isNew: !sound.pieces, pieces, current: -1, undo: [] };
     $('combine-label').value = draft.isNew ? '' : sound.label;
   }
   const buffer = toBuffer(joinPieces(draft.pieces, rateOf()));
@@ -145,7 +153,7 @@ async function addSound(sound) {
   const adding = draft;
   say('Loading sound…');
   try {
-    const added = await whileLocked(() => piecesOf(sound));
+    const added = await whileLocked(async () => piecesOf(await latest(sound)));
     if (draft !== adding) return;
     const pieces = [...draft.pieces, ...added], current = draft.pieces.length;
     if (ed?.combining) return changePieces(pieces, current);
@@ -197,7 +205,7 @@ async function saveCombined() {
   const editable = toWav(toBuffer(packed.channels), 0, Infinity), finished = toWav(ed.buffer, 0, Infinity);
   const recipe = { sources: inSeconds(packed.sources), pieces: inSeconds(packed.pieces), editableBytes: editable.size };
   const body = new Blob([JSON.stringify(recipe) + '\n', editable, finished]);
-  const query = new URLSearchParams({ label, profileId: $('combine-profile').value });
+  const query = new URLSearchParams({ label, ...(saving.isNew ? { profileId: $('combine-profile').value } : { file: saving.file }) });
   const saved = await whileLocked(() => change('save the sound', () => (saving.isNew ? api('POST', 'combined?' + query, body) : api('PUT', `combined/${saving.id}?${query}`, body))));
   if (!saved || draft !== saving) return;
   draft = null;
