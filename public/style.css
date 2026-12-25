@@ -60,6 +60,8 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font: 1
 dialog { border: 1px solid var(--line); border-radius: 12px; padding: 20px; width: min(480px, calc(100vw - 32px)); }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
 
+#display { display: none; }
+
 /* ---- Look: Colour blocks ---- */
 @font-face { font-family: Outfit; src: url(fonts/outfit.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
 [data-look=blocks] {
@@ -104,9 +106,68 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .pad-info svg { flex: 1; min-width: 0; height: 44px; fill: none; stroke: currentColor; stroke-width: 4; stroke-linecap: round; }
 .pad-info path { vector-effect: non-scaling-stroke; }
 .pad-done { position: absolute; left: 0; bottom: 0; height: 8px; width: calc(var(--done, 0) * 100%); background: currentColor; }
+@media (max-width: 600px) { .pad-info svg { stroke-width: 2.5; } }
 [data-color="0"] { --tile: #ff6a4d; }
 [data-color="1"] { --tile: #8cc8ff; }
 [data-color="2"] { --tile: #ffd02e; }
 [data-color="3"] { --tile: #ffb3cf; }
 [data-color="4"] { --tile: #b9a5ff; }
 [data-color="5"] { --tile: #fff; }
+
+/* ---- Look: Drum machine ---- */
+@font-face { font-family: Archivo; src: url(fonts/archivo.woff2) format('woff2'); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+[data-look=machine] {
+  color-scheme: light;
+  --line: #8b9194;
+  --card: #eceeef;
+  --accent: #1d1f21;
+  --on-accent: #fff;
+  --muted: #45494c;
+  --edge: #c9291c;
+  --range: #e8641b;
+  --lip: #90969a;
+  background: #c4c8ca;
+}
+[data-look=machine] body { max-width: 1280px; padding: 22px 28px 32px; color: #1d1f21; font-family: Archivo, system-ui, sans-serif; }
+[data-look=machine] nav a { font-size: 18px; font-weight: 700; }
+[data-look=machine] nav a[aria-current] { border-color: #c9291c; }
+[data-look=machine] button:not(.pad) { border: 0; font-weight: 700; box-shadow: 0 4px 0 var(--lip); }
+[data-look=machine] button:not(.pad):active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--lip); }
+[data-look=machine] :is(.primary, .recording) { --lip: #000; }
+[data-look=machine] #record { background: #c9291c; color: #fff; --lip: #7d1409; }
+[data-look=machine] .recording { animation: blink 1s steps(2, jump-none) infinite; }
+@keyframes blink { to { background: #8f1a10; } }
+[data-look=machine] :focus-visible { outline: 3px solid #1257d6; outline-offset: 3px; }
+[data-look=machine] :is(input, select) { background: #f7f8f8; color: #1d1f21; }
+[data-look=machine] .list li { border-color: #a4aaad; }
+[data-look=machine] .list .playing { background: #ff8a3d; }
+[data-look=machine] #display {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px;
+  margin: 6px 0 24px; padding: 16px 20px; border-radius: 8px; background: #20261f; color: #c8f08a;
+  box-shadow: inset 0 3px 8px rgb(0 0 0 / .6), 0 1px 0 #e6e9ea; font-size: 19px; font-weight: 700;
+}
+#display-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#display-wave { grid-column: 1 / -1; position: relative; height: 54px; }
+#display-wave svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+#display-wave path { vector-effect: non-scaling-stroke; }
+#display-wave::after { content: ''; position: absolute; inset-block: -4px; left: calc(var(--done, 0) * 100%); width: 3px; background: #fff; opacity: min(1, var(--done, 0) * 1000); }
+[data-look=machine] #grid { grid-template-columns: repeat(auto-fill, minmax(min(230px, calc(50% - 10px)), 1fr)); gap: 24px 20px; }
+[data-look=machine] .pad {
+  position: relative; height: 150px; padding: 18px; border: 0; border-radius: 12px;
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; text-align: left;
+  background: #34373a; color: #f4f4f4; font-size: 16px; font-weight: 500;
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / .18), 0 7px 0 #17181a, 0 12px 14px rgb(0 0 0 / .28);
+}
+[data-look=machine] .pad.playing { background: #ff8a3d; color: #1d1f21; box-shadow: inset 0 2px 0 rgb(255 255 255 / .4), 0 7px 0 #a8460b, 0 8px 30px #ff8a3d; }
+[data-look=machine] .pad:active { transform: translateY(5px); box-shadow: inset 0 2px 0 rgb(255 255 255 / .18), 0 2px 0 #17181a; }
+[data-look=machine] .pad-name { font-size: 22px; font-weight: 800; font-stretch: 112%; line-height: 1.1; }
+[data-look=machine] :is(.pad svg, .pad-done) { display: none; }
+[data-look=machine] .tools { margin-top: 14px; }
+[data-look=machine] dialog { border: 0; }
+@media (max-width: 600px) {
+  [data-look=machine] body { padding-inline: 16px; }
+  [data-look=machine] #grid { gap: 20px 14px; }
+  [data-look=machine] .pad { height: 100%; min-height: 116px; padding: 14px; }
+  [data-look=machine] .pad-name { font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { [data-look=machine] .recording { animation: none; } }

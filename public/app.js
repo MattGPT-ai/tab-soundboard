@@ -102,16 +102,26 @@ function markPlaying() {
   const ids = new Set(voices.map((v) => v.id));
   document.querySelectorAll('[data-sound]').forEach((b) => b.classList.toggle('playing', ids.has(b.dataset.sound)));
   $('stop-all').disabled = !voices.length;
+  showOnDisplay();
   if (!following) followSounds();
+}
+// The Drum machine look has a small display for what is playing.
+function showOnDisplay() {
+  if (settings.look !== 'machine') return;
+  const labels = new Set(voices.map((v) => library.sounds.find((s) => s.id === v.id)?.label));
+  $('display-name').textContent = [...labels].reverse().join(' + ') || 'Ready';
+  $('display-count').textContent = voices.length ? `${voices.length} playing` : '';
+  const newest = library.sounds.find((s) => s.id === voices.at(-1)?.id), path = $('display-wave').querySelector('path');
+  if (!newest) return path.setAttribute('d', 'M0 20H100');
+  shapeOf(newest, 90).then((d) => { if (voices.at(-1)?.id === newest.id) path.setAttribute('d', d); }, () => {});
 }
 // Keep each pad's --done (0 to 1) in step with the newest copy of its sound.
 let following = false;
 function followSounds() {
-  const playing = new Map(voices.filter((v) => v.node).map((v) => [v.id, v]));
-  document.querySelectorAll('.pad').forEach((pad) => {
-    const voice = playing.get(pad.dataset.sound);
-    pad.style.setProperty('--done', voice ? Math.min(1, (ctx.currentTime - voice.startedAt) / voice.node.buffer.duration) : 0);
-  });
+  const started = voices.filter((v) => v.node), playing = new Map(started.map((v) => [v.id, v]));
+  const show = (node, voice) => node.style.setProperty('--done', voice ? Math.min(1, (ctx.currentTime - voice.startedAt) / voice.node.buffer.duration) : 0);
+  document.querySelectorAll('.pad').forEach((pad) => show(pad, playing.get(pad.dataset.sound)));
+  show($('display'), started.at(-1));
   following = voices.length > 0;
   if (following) requestAnimationFrame(followSounds);
 }
@@ -550,6 +560,7 @@ $('edit-form').onsubmit = async (e) => {
 $('edit-cancel').onclick = () => leaveEditor(cameFrom);
 $('delete-recording').onclick = () => deleteRecording(ed.recording);
 
+$('display-wave').append(waveSvg());
 initSnip();
 addEventListener('hashchange', route);
 change('load your library', () => true).then((loaded) => {
